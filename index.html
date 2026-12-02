@@ -283,7 +283,7 @@ function onRoomMsg(m){if(!room||!m||!m.t)return;
   if(m.sid&&S.roster.some(s=>s.id===m.sid)){room.owners[m.sid]=m.cid;room.cids[m.cid]=m.sid}
   sendLobby();renderRoomInfo();markHumans();if(race)draw();return}
  if(m.t==='in'){const sid=room.cids[m.cid];if(!sid||!race||!race.running||race.cd)return;const r=race.racers.find(x=>x.sid===sid);if(r&&!r.done)control(r,m.a)}}
-function humanFree(r,l){if(l<0||l>=NL)return false;return!race.racers.some(o=>o!==r&&!o.done&&(Math.abs(o.y-l)<.7||o.ty===l&&Math.abs(o.y-l)<1)&&Math.abs(o.x-r.x)<SLEN*.7)}
+function humanFree(r,l){return l>=0&&l<NL}
 function tryMove(r){if(!r.want)return;const l=r.ty+r.want;if(l<0||l>=NL){r.want=0;return}if(humanFree(r,l)){r.ty=l;r.want=0;r.wantT=0}}
 function control(r,a){r.human=true;
  if(a==='up'||a==='down'){r.want=a==='up'?-1:1;r.wantT=.8;tryMove(r);if(r.want)r.ev=r.ev||4}
@@ -337,7 +337,7 @@ function startRace(){
  roomSend({t:'st',ph:'cd',n});const iv=setInterval(()=>{n--;roomSend({t:'st',ph:n>0?'cd':'race',n,p:{}});if(n>0){cd.textContent=n;beep(520)}else{clearInterval(iv);cd.textContent='출발!';beep(880,.3);race.cd=false;cheerUI();setTimeout(()=>cd.classList.remove('on'),600);say('출발! 별은 먹고, 구덩이는 피하고!',true);race.last=performance.now();requestAnimationFrame(tick)}},800)}
 // 같은 줄(띠) 안에서 앞에 있는 것 찾기
 function ahead(r,y,act,fromX){let gap=1e9,lv=0,lx=null;
- for(const o of act){if(o===r||o.x<=fromX||Math.abs(o.y-y)>=.85)continue;const d=o.x-fromX-SLEN;if(d<gap){gap=d;lv=o.v;lx=o.x}}
+ for(const o of act){if(o===r||o.x-fromX<SLEN*.6||Math.abs(o.y-y)>=.85)continue;const d=o.x-fromX-SLEN;if(d<gap){gap=d;lv=o.v;lx=o.x}}
  for(const p of race.piles){if(p.x+20<=fromX||Math.abs(p.y-y)>=.8)continue;const d=p.x-fromX-SLEN;if(d<gap){gap=d;lv=0;lx=p.x}}
  return{gap,lv,lx}}
 function sideFree(r,lane,act){if(lane<0||lane>=NL)return false;
