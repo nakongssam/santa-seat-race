@@ -298,7 +298,7 @@ function onTap(m){if(!room||!m||!race||!race.running||race.cd)return;const sid=r
  const inst=n/el;r.rate=r.rate?.4*r.rate+.6*inst:inst;r.lastTap=now;r.taps+=n}
 function sendStatus(final){if(!room||!race)return;room.stT=performance.now();
  const order=[...race.finish,...race.racers.filter(r=>!r.done).sort((a,b)=>b.x-a.x)];const p={};
- order.forEach((r,i)=>{if(room.owners[r.sid]){p[r.sid]=[r.done&&r.rank?r.rank:i+1,0,0,r.done?1:0,Math.min(100,Math.round(r.x/L*100)),Math.round(r.rate||0),r.tie?1:0]}});
+ order.forEach((r,i)=>{if(room.owners[r.sid]){p[r.sid]=[r.done&&r.rank?r.rank:i+1,0,0,r.done?1:0,Math.min(100,Math.round(r.x/L*100)),Math.round(r.rate||0),r.tie?1:0,Math.round(r.taps||0)]}});
  roomSend({t:'st',ph:final?'end':'race',p,n:race.racers.length,nl:NL})}
 
 /* ---------- 레이스 ---------- */
@@ -394,16 +394,18 @@ function skipRace(){if(!race||!race.running){say('먼저 출발을 눌러 주세
  finishRest(false);
  $('#arr').innerHTML='';draw();endRace()}
 function endRace(){race.running=false;cheerUI();sendStatus(true);$('#startBtn').disabled=false;
- R.finish=race.finish.map(r=>r.sid);R.rk=Object.fromEntries(race.finish.map(r=>[r.sid,r.rank]));R.tie=race.finish.filter(r=>r.tie).map(r=>r.sid);R.cheer=useCheer()?race.st:null;R.phase='raced';save();say('모든 썰매 도착! 이제 1등부터 자리를 골라요.',true);beep(990,.4);showPodium();$('#arr').innerHTML=''}
+ R.finish=race.finish.map(r=>r.sid);R.rk=Object.fromEntries(race.finish.map(r=>[r.sid,r.rank]));R.tie=race.finish.filter(r=>r.tie).map(r=>r.sid);R.taps=Object.fromEntries(race.racers.map(r=>[r.sid,Math.round(r.taps||0)]));R.cheer=useCheer()?race.st:null;R.phase='raced';save();say('모든 썰매 도착! 이제 1등부터 자리를 골라요.',true);beep(990,.4);showPodium();$('#arr').innerHTML=''}
 function cheerStats(){const c=R.cheer;if(!c)return'';const bm=bundanOf();const avg={};
  for(const b of [1,2,3,4]){const rk=R.finish.map((s,i)=>bm[s]===b?i+1:0).filter(Boolean);avg[b]=rk.length?rk.reduce((x,y)=>x+y,0)/rk.length:99}
  const win=[1,2,3,4].sort((x,y)=>avg[x]-avg[y])[0];
  return `<p class="hint">🏆 분단 대항전 우승: <b style="color:var(--gold)">${win}분단</b> (평균 ${avg[win].toFixed(1)}등) · `+[4,3,2,1].map(b=>`${b}분단 PERFECT ${c[b].pf} · 최고 ${c[b].best}콤보`).join(' / ')+`</p>`}
 const rkOf=s=>(R.rk&&R.rk[s])||R.finish.indexOf(s)+1;
 const rkTxt=s=>(R.tie&&R.tie.includes(s)?'공동 ':'')+rkOf(s)+'등';
+function tapKing(){if(!R.taps)return'';const nm=NM();const top=Object.entries(R.taps).sort((a,b)=>b[1]-a[1])[0];if(!top||!top[1])return'';const tot=Object.values(R.taps).reduce((a,b)=>a+b,0);
+ return `</ol><p class="hint">👆 연타왕: <b style="color:var(--gold)">${esc(nm[top[0]]||'')}</b> ${top[1]}번 · 우리 반 전체 ${tot}번</p><ol class="chips">`}
 function showPodium(){if(!R.finish.length){$('#podium').innerHTML='';return}const nm=NM();
  $('#podium').innerHTML=`<div class="podium">${R.finish.slice(0,3).map((s,i)=>`<div class="pd"><b>${rkTxt(s)}</b><span>${esc(nm[s]||'')}</span></div>`).join('')}</div>
- ${cheerStats()}<ol class="chips">${R.finish.map((s,i)=>`<li><b>${rkOf(s)}</b>${esc(nm[s]||'')}</li>`).join('')}</ol>${R.tie&&R.tie.length?'<p class="hint">같은 등수(공동)끼리는 자리 고르는 순서를 무작위 추첨으로 정했어요. 위 목록 순서대로 골라요.</p>':''}
+ ${cheerStats()}<ol class="chips">${tapKing()}${R.finish.map((s,i)=>`<li><b>${rkOf(s)}</b>${esc(nm[s]||'')}${R.taps?` <small style="opacity:.75">· ${R.taps[s]||0}번</small>`:''}</li>`).join('')}</ol>${R.tie&&R.tie.length?'<p class="hint">같은 등수(공동)끼리는 자리 고르는 순서를 무작위 추첨으로 정했어요. 위 목록 순서대로 골라요.</p>':''}
  <button class="btn gold" data-act="toPick">자리 고르기 시작 →</button>`}
 
 /* ---------- 자리 고르기 ---------- */

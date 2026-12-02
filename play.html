@@ -125,7 +125,7 @@ function render(){let key;
   <p class="mut" style="margin:8px 0 0">출발하면 큰 버튼을 최대한 빨리 연타! 빨리 누를수록 내 썰매가 빨라져요.</p></div><button class="link" id="chg">이름 다시 고르기</button>`;
   $('#chg').onclick=()=>{pickMode=true;render()};return}
  if(key==='cd'){if(screen!==key){screen=key;app.innerHTML=`<h1>${esc(e[1])} <em>준비!</em></h1><div class="big" id="cdn"></div>`}$('#cdn').textContent=cdN>0?cdN:'출발!';return}
- if(key==='end'){screen=key;app.innerHTML=`<h1>${esc(e[1])}</h1><div class="card">${sleigh(e[3])}<b style="color:var(--gold);font-size:${my[6]?44:60}px">${my[6]?'공동 ':''}${my[0]}등!</b><p>도착! 이제 TV에서 1등부터 자리를 골라요.</p></div>`;return}
+ if(key==='end'){screen=key;app.innerHTML=`<h1>${esc(e[1])}</h1><div class="card">${sleigh(e[3])}<b style="color:var(--gold);font-size:${my[6]?44:60}px">${my[6]?'공동 ':''}${my[0]}등!</b><p style="font:400 26px Jua,sans-serif;margin:6px 0">버튼 <b style="display:inline;font-size:30px;color:var(--gold)">${my[7]||0}</b>번 눌렀어요</p><p>이제 1등부터 자리를 골라요.</p></div>`;return}
  if(key==='seat'){screen=key;const nm=Object.fromEntries(lobby.list.map(x=>[x[0],x[1]]));const mine=Object.keys(pk.a).find(k=>pk.a[k]===me);const myTurn=pk.ph==='pick'&&pk.cur===me;const ok=new Set(myTurn?pk.ok:[]);
   let h='';for(const x of SEATS){const c=12-(COL[x.b]+(x.s==='R'?1:0)),row=x.r+2;const sid=pk.a[x.id];const cls=sid?(sid===me?'me':''):(ok.has(x.id)?'ok':'empty');
    h+=`<div class="seat b${x.b} ${cls}" style="grid-column:${c};grid-row:${row}" ${ok.has(x.id)?`data-seat="${x.id}"`:''}>${sid?esc(nm[sid]||''):ok.has(x.id)?'여기!':''}</div>`}
