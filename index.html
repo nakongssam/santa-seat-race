@@ -429,7 +429,7 @@ function renderPick(){const v=$('#v-pick');
  <button class="btn" data-act="rand1" ${cur?'':'disabled'}>이 학생 랜덤 배정</button>
  <button class="btn warn" data-act="autoRest" ${cur?'':'disabled'}>남은 학생 모두 자동 배정</button>
  <button class="btn" data-act="flip">${stuView?'교사 시점으로':'학생 시점으로'}</button>
- ${cur?'':'<button class="btn gold" data-act="toDone">배치표 보기 →</button>'}</div>
+ ${cur?'':'<button class="btn gold" data-act="toDone">배치표 보기 →</button>'} <button class="btn warn" data-act="resetPick">자리 처음부터 다시 고르기</button><button class="btn warn" data-act="resetAll2">레이스부터 다시 하기</button></div>
  <div class="paper">${mapHTML(R.assign,(x,sid)=>{if(sid)return{cls:(Object.values(S.fixed).includes(sid)&&S.fixed[x.id]===sid?'fix':'')+(R.hist[R.hist.length-1]===x.id?' new':'')};const c=cand[x.id];if(!c)return{};return c.ok?{cls:'ok',click:1,empty:'여기!'}:{cls:'no-go',click:1}})}</div>
  <ol class="chips">${R.queue.map((s,i)=>`<li class="${i===R.i?'now':i<R.i?'fin':''}"><b>${rkOf(s)}</b>${esc(nm[s])}</li>`).join('')}</ol>`;sendPick()}
 function place(id){const cur=R.queue[R.i];if(!cur||R.assign[id])return;const c=cand[id];
@@ -445,7 +445,7 @@ function renderDone(){const v=$('#v-done');const filled=Object.keys(R.assign).le
  if(!filled){v.innerHTML='<p class="empty-msg">아직 배정된 자리가 없어요.</p>';return}
  const C=ctx(),warn=[];const nm=NM();
  for(const id in R.assign){const s=R.assign[id];const w=conflict(s,id,{...R.assign},C);if(w&&SEAT[id].s==='L')warn.push(`${nm[s]}: ${w}`)}
- v.innerHTML=`<div class="row"><button class="btn" data-act="flip">${stuView?'교사 시점으로':'학생 시점으로'}</button><button class="btn" data-act="copy">표로 복사 (한글·엑셀 붙여넣기)</button><button class="btn warn" data-act="saveLast" id="saveLast">이 배치를 ‘지난 배치’로 저장</button></div>
+ v.innerHTML=`<div class="row"><button class="btn" data-act="flip">${stuView?'교사 시점으로':'학생 시점으로'}</button><button class="btn" data-act="copy">표로 복사 (한글·엑셀 붙여넣기)</button><button class="btn warn" data-act="saveLast" id="saveLast">이 배치를 ‘지난 배치’로 저장</button> <button class="btn warn" data-act="resetPick">자리 처음부터 다시 고르기</button><button class="btn warn" data-act="resetAll2">레이스부터 다시 하기</button></div>
  ${R.phase!=='done'?`<p class="hint">아직 ${R.queue?R.queue.length-R.i:0}명이 자리를 고르는 중이에요.</p>`:''}
  ${warn.length?`<p class="hint">확인 필요: ${esc(warn.join(', '))}</p>`:''}
  <div class="paper"><div class="ph"><small>2026학년도 ${esc(S.month)}월</small><h2>${esc(S.cls)} 좌석배치도</h2></div>${mapHTML(R.assign)}</div>
@@ -512,6 +512,8 @@ document.addEventListener('click',e=>{const tb=e.target.closest('#tabs button');
   for(const k in S.fixed)if(!ids.has(S.fixed[k]))delete S.fixed[k];S.sep=S.sep.filter(([x,y])=>ids.has(x)&&ids.has(y));R={phase:'ready',finish:[],assign:{},queue:null,i:0,hist:[]};save();buildLanes();renderSet();showPodium();toast(`${r.length}명으로 적용했어요`)}
  if(a==='importCode'){try{fromCode($('#codeIn').value);$('#cls').textContent=S.cls;$('#mon').textContent=S.month;buildLanes();showPodium();renderSet();toast(`${S.roster.length}명 불러왔어요`)}catch(err){toast('코드를 읽을 수 없어요. 전체를 복사했는지 확인해 주세요')}}
  if(a==='exportCode'){navigator.clipboard&&navigator.clipboard.writeText(toCode()).then(()=>toast('설정 코드를 복사했어요'),()=>{$('#codeIn').value=toCode();toast('복사가 막혀서 아래 칸에 넣었어요')})}
+ if(a==='resetPick'){if(armed!=='resetPick'){armed='resetPick';b.textContent='정말 지울까요? 한 번 더';return}armed=null;if(!R.finish.length)return;initPick();show('pick');toast('자리를 모두 비웠어요. 1등부터 다시 골라요')}
+ if(a==='resetAll2'){if(armed!=='resetAll2'){armed='resetAll2';b.textContent='레이스 결과까지 지울까요? 한 번 더';return}armed=null;R={phase:'ready',finish:[],assign:{},queue:null,i:0,hist:[]};save();setupRace();showPodium();sendLobby();show('race');say('초기화했어요. 다시 출발을 눌러 주세요.',true)}
  if(a==='resetAll'){if(armed!=='resetAll'){armed='resetAll';b.textContent='모두 지울까요? 한 번 더';return}armed=null;try{localStorage.removeItem(KEY)}catch(e){}location.reload()}
 });
 addEventListener('resize',measure);
