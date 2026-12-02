@@ -171,7 +171,7 @@ label.tg input{width:22px;height:22px;min-height:0}
    <button class="btn gold" data-act="room" id="roomBtn">📱 폰 접속 열기</button>
   </div>
   <div class="room" id="roomBox" hidden><div class="qr" id="qr"></div><div id="roomInfo"></div></div>
-  <p id="say" class="say" aria-live="polite">준비되면 ‘출발!’을 눌러요. 모두 같은 선에서 출발! ⭐ 별은 빨라지고, 🕳️ 구덩이는 느려져요. 앞 썰매에 막히면 옆으로 피해야 해요.</p>
+  <p id="say" class="say" aria-live="polite">준비되면 ‘출발!’을 눌러요. 📱 폰 접속을 열면 학생들이 폰 버튼 연타로 자기 썰매를 달리게 할 수 있어요.</p>
   <div class="track"><canvas id="cv"></canvas><div id="cd" class="cd"></div></div>
   <ol class="chips" id="arr" aria-label="도착 순서"></ol>
   <div class="cheer" id="cheer">
@@ -252,45 +252,53 @@ function openConn(code,onMsg){
  ch.on('broadcast',{event:'m'},({payload})=>onMsg(payload));
  const ready=new Promise((res,rej)=>{ch.subscribe(st=>{if(st==='SUBSCRIBED')res();else if(st==='CHANNEL_ERROR'||st==='TIMED_OUT')rej(st)});setTimeout(()=>rej('timeout'),10000)});
  return{send:m=>ch.send({type:'broadcast',event:'m',payload:m}),close:()=>sb.removeChannel(ch),ready}}
+// 폰 → TV 연타 신호는 TV만 듣는 별도 채널로 (다른 폰들에게 퍼지지 않게)
+function openInbox(code,onMsg){
+ if(LOCAL){const bc=new BroadcastChannel('santa-'+code+'-in');bc.onmessage=e=>onMsg(e.data);return{close:()=>bc.close(),ready:Promise.resolve()}}
+ const sb=window.supabase.createClient(SB_URL,SB_KEY);const ch=sb.channel('santa-'+code+'-in',{config:{broadcast:{self:false}}});
+ ch.on('broadcast',{event:'t'},({payload})=>onMsg(payload));
+ const ready=new Promise((res,rej)=>{ch.subscribe(st=>{if(st==='SUBSCRIBED')res();else if(st==='CHANNEL_ERROR'||st==='TIMED_OUT')rej(st)});setTimeout(()=>rej('timeout'),10000)});
+ return{close:()=>sb.removeChannel(ch),ready}}
 let room=null;
-const useCheer=()=>S.cheerOn&&!room;
+const useCheer=()=>false;
 const roomSend=m=>{if(room&&room.conn)try{room.conn.send(m)}catch(e){}};
 const playURL=()=>new URL('play.html?r='+room.code+(LOCAL?'&local=1':''),location.href).href;
-const phaseName=()=>race&&race.running?(race.cd?'cd':'race'):(R.finish.length&&R.phase!=='ready'?'end':'lobby');
+const phaseName=()=>race&&race.running?(race.cd?'cd':'race'):(R.queue&&(R.phase==='pick'||R.phase==='done')?'seat':R.finish.length&&R.phase!=='ready'?'end':'lobby');
+function sendPick(){if(!room||!R.queue)return;roomSend({t:'pick',ph:R.phase,cur:R.queue[R.i]||'',i:R.i,n:R.queue.length,a:R.assign,ok:Object.keys(cand).filter(k=>cand[k].ok),fx:Object.keys(S.fixed)})}
 function sendLobby(){if(!room)return;roomSend({t:'lobby',ph:phaseName(),list:S.roster.map((s,i)=>[s.id,s.name,room.owners[s.id]||'',hue(i)])})}
 function renderRoomInfo(){if(!room)return;const n=Object.keys(room.owners).length;
  $('#roomInfo').innerHTML=`<p class="rc">접속 코드 <b>${room.code}</b></p><p class="ru">${esc(playURL())}</p>
  <p>폰으로 QR을 찍고 <b>자기 이름</b>을 고르세요 · <b style="color:var(--gold)">${n}</b> / ${S.roster.length}명 접속</p>
  <ul class="chips">${S.roster.map(s=>`<li class="${room.owners[s.id]?'now':''}">${esc(s.name)}</li>`).join('')}</ul>
- <p class="hint" style="margin:0">폰으로 ▲▼ 줄 바꾸기, 점프로 구덩이 넘기! 접속 안 한 썰매는 컴퓨터가 운전해요.</p>`}
+ <p class="hint" style="margin:0">출발하면 폰의 ‘달려!’ 버튼을 빨리 누를수록 내 썰매가 빨라져요. 접속 안 한 썰매는 컴퓨터가 보통 속도로 달려요.</p>`}
 function markHumans(){if(race)for(const r of race.racers)r.human=!!(room&&room.owners[r.sid])}
 async function toggleRoom(){
- if(room){if(race&&race.running)return toast('레이스 중에는 닫을 수 없어요');try{room.conn.close()}catch(e){}room=null;$('#roomBox').hidden=true;$('#roomBtn').textContent='📱 폰 접속 열기';markHumans();cheerUI();measure();return}
+ if(room){if(race&&race.running)return toast('레이스 중에는 닫을 수 없어요');try{room.conn.close();room.inbox.close()}catch(e){}room=null;$('#roomBox').hidden=true;$('#roomBtn').textContent='📱 폰 접속 열기';markHumans();cheerUI();measure();return}
  if(!S.roster.length)return toast('설정에서 명단을 먼저 넣어 주세요');
  if(!LOCAL&&!window.supabase)return toast('접속 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요');
  const code=String(1000+Math.floor(Math.random()*9000));room={code,owners:{},cids:{},stT:0};
  $('#roomBtn').textContent='연결 중…';
- try{room.conn=openConn(code,onRoomMsg);await room.conn.ready}catch(e){room=null;$('#roomBtn').textContent='📱 폰 접속 열기';return toast('접속 서버에 연결하지 못했어요')}
+ try{room.conn=openConn(code,onRoomMsg);room.inbox=openInbox(code,onTap);await Promise.all([room.conn.ready,room.inbox.ready])}catch(e){room=null;$('#roomBtn').textContent='📱 폰 접속 열기';return toast('접속 서버에 연결하지 못했어요')}
  $('#roomBtn').textContent='📱 폰 접속 닫기';$('#roomBox').hidden=false;$('#qr').innerHTML='';
  try{new QRCode($('#qr'),{text:playURL(),width:160,height:160,correctLevel:QRCode.CorrectLevel.M})}catch(e){$('#qr').textContent='QR 없음'}
  renderRoomInfo();sendLobby();cheerUI();measure()}
 function onRoomMsg(m){if(!room||!m||!m.t)return;
- if(m.t==='hello'){sendLobby();if(race&&race.running)sendStatus();return}
+ if(m.t==='hello'){sendLobby();if(race&&race.running)sendStatus();else if(R.queue)sendPick();return}
+ if(m.t==='seat'){const sid=room.cids[m.cid];if(!sid||R.phase!=='pick'||!R.queue||R.queue[R.i]!==sid)return sendPick();renderPick();if(cand[m.seat]&&cand[m.seat].ok)place(m.seat);else sendPick();return}
  if(m.t==='claim'){const cur=room.cids[m.cid];
   if(m.sid&&room.owners[m.sid]&&room.owners[m.sid]!==m.cid)return sendLobby();
   if(race&&race.running&&cur)return sendLobby();
   if(cur){delete room.owners[cur];delete room.cids[m.cid]}
   if(m.sid&&S.roster.some(s=>s.id===m.sid)){room.owners[m.sid]=m.cid;room.cids[m.cid]=m.sid}
   sendLobby();renderRoomInfo();markHumans();if(race)draw();return}
- if(m.t==='in'){const sid=room.cids[m.cid];if(!sid||!race||!race.running||race.cd)return;const r=race.racers.find(x=>x.sid===sid);if(r&&!r.done)control(r,m.a)}}
-function humanFree(r,l){return l>=0&&l<NL}
-function tryMove(r){if(!r.want)return;const l=r.ty+r.want;if(l<0||l>=NL){r.want=0;return}if(humanFree(r,l)){r.ty=l;r.want=0;r.wantT=0}}
-function control(r,a){r.human=true;
- if(a==='up'||a==='down'){r.want=a==='up'?-1:1;r.wantT=.8;tryMove(r);if(r.want)r.ev=r.ev||4}
- if(a==='jump'&&r.jcd<=0){r.jump=.7;r.jcd=4}}
+ }
+function onTap(m){if(!room||!m||!race||!race.running||race.cd)return;const sid=room.cids[m.cid];if(!sid)return;
+ const r=race.racers.find(x=>x.sid===sid);if(!r||r.done)return;r.human=true;
+ const now=performance.now(),el=Math.min(3,Math.max(.3,(now-(r.lastTap||now-1000))/1000));const n=Math.min(+m.n||0,15*el);
+ const inst=n/el;r.rate=r.rate?.4*r.rate+.6*inst:inst;r.lastTap=now;r.taps+=n}
 function sendStatus(final){if(!room||!race)return;room.stT=performance.now();
  const order=[...race.finish,...race.racers.filter(r=>!r.done).sort((a,b)=>b.x-a.x)];const p={};
- order.forEach((r,i)=>{if(room.owners[r.sid]){p[r.sid]=[i+1,Math.round(r.ty),r.ev||(r.blockT>.6?3:0),r.done?1:0,Math.min(100,Math.round(r.x/L*100)),r.jcd>0?1:0];r.ev=0}});
+ order.forEach((r,i)=>{if(room.owners[r.sid]){p[r.sid]=[i+1,0,0,r.done?1:0,Math.min(100,Math.round(r.x/L*100)),Math.round(r.rate||0)]}});
  roomSend({t:'st',ph:final?'end':'race',p,n:race.racers.length,nl:NL})}
 
 /* ---------- 레이스 ---------- */
@@ -317,10 +325,8 @@ const P={run:new Path2D('M3 29 H50 q9 0 11 -8'),post:new Path2D('M14 29 v-6 M40 
 const cv=$('#cv'),g=cv.getContext('2d');const view={W:800,H:440};
 function measure(){const w=cv.clientWidth||800,h=Math.max(300,Math.round(Math.min(w*.56,innerHeight-(useCheer()?200:40))));cv.style.height=h+'px';const d=window.devicePixelRatio||1;cv.width=Math.round(w*d);cv.height=Math.round(h*d);g.setTransform(d,0,0,d,0,0);view.W=w;view.H=h;if(race)draw()}
 function setupRace(){const bm=bundanOf();const n=S.roster.length;NL=Math.max(12,n);const idx=shuffle(S.roster.map((_,i)=>i));
- const racers=idx.map((i,k)=>{const s=S.roster[i],y=k;return{sid:s.id,name:s.name,b:bm[s.id]||0,color:hue(i),x:0,y,ty:Math.round(y),vmax:46*(.97+Math.random()*.06),v:0,boost:0,slow:0,blockT:0,said:0,lc:0,dodge:{},done:false,human:!!(room&&room.owners[s.id]),jump:0,jcd:0,ev:0}});
- // 공정하게: 모든 줄에 별 1개, 구덩이 1개씩 (위치만 무작위)
- const items=[];for(let y=0;y<NL;y++){const xs=120+Math.random()*(L-240);let xp;do{xp=120+Math.random()*(L-240)}while(Math.abs(xp-xs)<120);items.push({kind:'star',x:xs,y,cool:0},{kind:'pit',x:xp,y,cool:0})}
- race={running:false,cd:false,en:{1:0,2:0,3:0,4:0},stun:{1:0,2:0,3:0,4:0},cool:{},st:Object.fromEntries([1,2,3,4].map(b=>[b,{n:0,pf:0,gd:0,combo:0,best:0}])),hot:{},msgT:0,leader:null,racers,piles:[],stars:items.filter(o=>o.kind==='star'),pits:items.filter(o=>o.kind==='pit'),finish:[]};
+ const racers=idx.map((i,k)=>{const s=S.roster[i],y=k;return{sid:s.id,name:s.name,b:bm[s.id]||0,color:hue(i),x:0,y,ty:Math.round(y),vmax:34*(.95+Math.random()*.1),v:0,wob:1,wt:0,rate:0,lastTap:0,taps:0,boost:0,slow:0,blockT:0,jump:0,done:false,human:!!(room&&room.owners[s.id])}});
+ race={running:false,cd:false,en:{1:0,2:0,3:0,4:0},stun:{1:0,2:0,3:0,4:0},cool:{},st:Object.fromEntries([1,2,3,4].map(b=>[b,{n:0,pf:0,gd:0,combo:0,best:0}])),hot:{},msgT:0,leader:null,racers,piles:[],stars:[],pits:[],finish:[]};
  $('#arr').innerHTML='';draw()}
 const buildLanes=()=>{if(!race||!race.running)setupRace()};
 function say(t,force){if(!race)return $('#say').textContent=t;const now=performance.now();if(!force&&now-race.msgT<900)return;race.msgT=now;$('#say').textContent=t}
@@ -334,7 +340,7 @@ function startRace(){
  setupRace();$('#podium').innerHTML='';race.running=true;race.cd=true;$('.track').scrollIntoView({behavior:'smooth',block:'start'});
  $('#startBtn').disabled=true;
  const cd=$('#cd');let n=3;cd.classList.add('on');cd.textContent=n;beep(520);
- roomSend({t:'st',ph:'cd',n});const iv=setInterval(()=>{n--;roomSend({t:'st',ph:n>0?'cd':'race',n,p:{}});if(n>0){cd.textContent=n;beep(520)}else{clearInterval(iv);cd.textContent='출발!';beep(880,.3);race.cd=false;cheerUI();setTimeout(()=>cd.classList.remove('on'),600);say('출발! 별은 먹고, 구덩이는 피하고!',true);race.last=performance.now();requestAnimationFrame(tick)}},800)}
+ roomSend({t:'st',ph:'cd',n});const iv=setInterval(()=>{n--;roomSend({t:'st',ph:n>0?'cd':'race',n,p:{}});if(n>0){cd.textContent=n;beep(520)}else{clearInterval(iv);cd.textContent='출발!';beep(880,.3);race.cd=false;cheerUI();setTimeout(()=>cd.classList.remove('on'),600);say(room?'출발! 폰 버튼을 최대한 빨리 눌러요!':'출발!',true);race.last=performance.now();requestAnimationFrame(tick)}},800)}
 // 같은 줄(띠) 안에서 앞에 있는 것 찾기
 function ahead(r,y,act,fromX){let gap=1e9,lv=0,lx=null;
  for(const o of act){if(o===r||o.x-fromX<SLEN*.6||Math.abs(o.y-y)>=.85)continue;const d=o.x-fromX-SLEN;if(d<gap){gap=d;lv=o.v;lx=o.x}}
@@ -345,28 +351,17 @@ function sideFree(r,lane,act){if(lane<0||lane>=NL)return false;
  for(const p of race.piles)if(p.y===lane&&p.x>r.x-10&&p.x<r.x+SLEN+16)return false;return true}
 function step(dt,talk){
  for(const b of [1,2,3,4]){race.en[b]=Math.max(0,race.en[b]-dt*1.6);race.stun[b]=Math.max(0,race.stun[b]-dt);if(race.en[b]<CMAX*.5)race.hot[b]=0}
- for(const s of race.stars)s.cool=Math.max(0,s.cool-dt);
- const act=race.racers.filter(r=>!r.done).sort((a,b)=>b.x-a.x);
- for(const r of race.racers)if(r.done){r.x+=r.v*dt}
- for(const r of act){
-  const cm=useCheer()&&r.b?(race.stun[r.b]>0?.55:1+race.en[r.b]*.05):1;r.boost=Math.max(0,r.boost-dt);r.lc=Math.max(0,r.lc-dt);
-  r.slow=Math.max(0,r.slow-dt);r.jump=Math.max(0,r.jump-dt);r.jcd=Math.max(0,r.jcd-dt);if(r.want){r.wantT-=dt;if(r.wantT<=0)r.want=0;else tryMove(r)}const vdes=r.vmax*cm*(r.boost>0?1.6:1)*(r.slow>0?.35:1);
-  let a=ahead(r,r.y,act,r.x);
-  // 구덩이가 보이면 절반 확률로 피하려고 시도 (못 보면 그냥 빠짐)
-  if(!r.human)for(let pi=0;pi<race.pits.length;pi++){const q=race.pits[pi];const d=q.x-(r.x+SLEN);if(d>0&&d<50&&Math.abs(q.y-r.y)<.6){if(r.dodge[pi]===undefined)r.dodge[pi]=Math.random()<.5;if(r.dodge[pi]&&a.gap>d){a={gap:d,lv:r.v,lx:null}}}}
-  if(!r.human&&a.gap<55&&r.lc<=0&&Math.abs(r.y-r.ty)<.1){let best=null,bg=a.gap+15;
-   for(const l of shuffle([r.ty-1,r.ty+1])){if(!sideFree(r,l,act))continue;const f=ahead(r,l,act,r.x).gap;if(f>bg){bg=f;best=l}}
-   if(best!==null){r.ty=best;r.lc=.5}}
-  let v=vdes;if(a.gap<45)v=Math.min(v,a.lv+Math.max(0,a.gap)*1.1);
-  r.v+=Math.max(-150*dt,Math.min(70*dt,v-r.v));if(r.v<0)r.v=0;
-  r.x+=r.v*dt;if(a.lx!==null&&r.x>a.lx-SLEN-1){r.x=Math.max(r.x-r.v*dt,a.lx-SLEN-1);r.v=Math.min(r.v,a.lv)}
-  const dy=r.ty-r.y;r.y+=Math.sign(dy)*Math.min(Math.abs(dy),2.6*dt);
-  if(r.v<vdes*.45&&r.x>0){r.blockT+=dt;if(talk&&r.blockT>1.4&&!r.said){r.said=1;say(`🚧 ${r.name} 썰매 꽉 막혔어요! 옆으로 빠져나가야 해요`)}}else{r.blockT=0;r.said=0}
-  if(r.jump<=0)for(const q of race.pits)if(Math.abs(q.x-(r.x+SLEN*.5))<12&&Math.abs(q.y-r.y)<.5&&r.slow<=0&&r.lastPit!==q){r.lastPit=q;r.slow=1.1;r.boost=0;r.ev=2;if(talk)say(`🕳️ ${r.name} 썰매, 구덩이에 빠졌어요!`);break}
-  for(const s of race.stars)if(!s.cool&&Math.abs(s.x-(r.x+SLEN*.6))<14&&Math.abs(s.y-r.y)<.55){s.cool=3;r.boost=1.6;r.slow=0;r.ev=1;if(talk)say(`⭐ ${r.name} 별 획득! 부스터!`);break}
-  if(r.x>=L){r.done=true;race.finish.push(r);r.rank=race.finish.length;
+ const now=performance.now();
+ for(const r of race.racers){
+  if(r.done){r.x+=r.v*dt;continue}
+  let vdes;
+  if(r.human){if(now-r.lastTap>1600)r.rate*=Math.exp(-2.5*dt);vdes=Math.min(75,8+r.rate*6.5)}
+  else{r.wt-=dt;if(r.wt<=0){r.wt=.8+Math.random();r.wob=.85+Math.random()*.3}const cm=useCheer()&&r.b?(race.stun[r.b]>0?.55:1+race.en[r.b]*.05):1;vdes=r.vmax*r.wob*cm}
+  r.v+=Math.max(-50*dt,Math.min(50*dt,vdes-r.v));r.x+=r.v*dt;
+  if(r.x>=L){r.done=true;race.finish.push(r);r.rank=race.finish.length;if(r.rank===1){race.limit=12;if(talk)setTimeout(()=>say('⏱ 1등 도착! 12초 안에 들어와야 해요!',true),900)}
    if(talk){const li=document.createElement('li');li.innerHTML=`<b>${r.rank}</b>${esc(r.name)}`;$('#arr').appendChild(li);if(r.rank<=3){say(`🎉 ${r.rank}등 도착! ${r.name}`,true);beep(660+r.rank*-60,.25)}}}}
- if(talk&&!race.finish.length){const lead=act[0];if(lead&&lead!==race.leader&&lead.x>120){race.leader=lead;say(`선두 교체! ${lead.name}`)}}}
+ if(race.limit!==undefined){race.limit-=dt;if(race.limit<=0){for(const r of race.racers.filter(r=>!r.done).sort((a,b)=>b.x-a.x)){r.done=true;race.finish.push(r);r.rank=race.finish.length;if(talk){const li=document.createElement('li');li.innerHTML=`<b>${r.rank}</b>${esc(r.name)}`;$('#arr').appendChild(li)}}if(talk)say('⏱ 시간 끝! 남은 썰매는 지금 위치 순서로 등수가 정해져요.',true)}}
+ if(talk&&!race.finish.length){const lead=race.racers.filter(r=>!r.done).sort((a,b)=>b.x-a.x)[0];if(lead&&lead!==race.leader&&lead.x>80){race.leader=lead;say(lead.human?`🔥 선두 교체! ${lead.name} 연타 폭발!`:`선두 교체! ${lead.name}`)}}}
 function draw(){const W=view.W,H=view.H;if(!race)return;g.clearRect(0,0,W,H);
  const k=(W-16)/(L+150),X=x=>8+(x+110)*k,lh=(H-24)/NL,Y=y=>12+(y+.5)*lh;
  g.fillStyle='#eef4f0';g.fillRect(0,0,W,H);
@@ -378,14 +373,14 @@ function draw(){const W=view.W,H=view.H;if(!race)return;g.clearRect(0,0,W,H);
  const sw=Math.min(SLEN*k,lh*.95*64/34),sc=sw/64;const fs=Math.max(10,Math.min(14,lh*.62));g.font=`600 ${fs}px "Noto Sans KR",sans-serif`;g.textAlign='right';g.textBaseline='middle';
  for(const r of [...race.racers].sort((a,b)=>a.y-b.y)){if(r.x>L+38)continue;const px=X(r.x),py0=Y(r.y)-sw*34/64*.5,py=py0-(r.jump>0?Math.sin(r.jump/.7*Math.PI)*lh*.45:0);
   if(r.jump>0){g.fillStyle='rgba(0,0,0,.15)';g.beginPath();g.ellipse(px+sw/2,py0+sw*.5,sw*.45,sw*.08,0,0,7);g.fill()}
-  if(r.boost>0){g.fillStyle='rgba(242,193,78,.55)';g.fillRect(px-sw*.6,py+sw*.15,sw*.6,sw*.25)}
+  const tp=r.human?Math.min(1,(r.rate||0)/10):0;if(tp>.15&&!r.done){g.fillStyle='rgba(242,193,78,.6)';g.fillRect(px-sw*1.2*tp,py+sw*.18,sw*1.2*tp,sw*.22)}
   g.save();g.translate(px,py);g.scale(sc,sc);if(r.blockT>.6||r.slow>0)g.globalAlpha=.55;
   g.lineCap='round';g.strokeStyle='#b08a2e';g.lineWidth=3;g.stroke(P.run);g.lineWidth=2.5;g.stroke(P.post);
   g.fillStyle=r.color;g.fill(P.body);g.fillStyle='#f2c14e';g.fillRect(17,2,13,10);g.fillStyle='#d7263d';g.fillRect(22.3,2,2.6,10);g.fillStyle='#fff';g.fillRect(31,5,9,7);g.restore();
   const tx=px-3,ty=py+sw*34/64*.55;g.lineWidth=3;g.strokeStyle='rgba(255,255,255,.9)';g.strokeText((r.human?'📱':'')+r.name,tx,ty);g.fillStyle=useCheer()&&r.b?COLB[r.b]:'#123';g.fillText((r.human?'📱':'')+r.name,tx,ty);
   if(r.blockT>.6){g.textAlign='left';g.fillStyle='#d7263d';g.fillText('!',px+sw+3,ty);g.textAlign='right'}}}
 function tick(now){if(!race.running)return;const dt=Math.min(.05,(now-race.last)/1000)*speed;race.last=now;
- const n=Math.ceil(dt/.02);for(let i=0;i<n;i++)step(dt/n,true);draw();if(useCheer())cheerUI();if(room&&now-(room.stT||0)>1000)sendStatus();
+ const n=Math.ceil(dt/.02);for(let i=0;i<n;i++)step(dt/n,true);draw();if(useCheer())cheerUI();if(room&&now-(room.stT||0)>1500)sendStatus();
  if(race.finish.length<race.racers.length)requestAnimationFrame(tick);else endRace()}
 function skipRace(){if(!race||!race.running){say('먼저 출발을 눌러 주세요.',true);return}
  let it=0;while(race.finish.length<race.racers.length&&it++<20000)step(.02,false);
@@ -419,7 +414,7 @@ function renderPick(){const v=$('#v-pick');
   if(!any)for(const id in cand)cand[id]={ok:1,soft:1}}
  const rank=cur?R.finish.indexOf(cur)+1:0;
  v.innerHTML=(cur?`<div class="turn"><strong>${esc(nm[cur])}</strong><span>레이스 ${rank}등 · ${R.i+1} / ${R.queue.length}번째 선택</span></div>
- <p class="hint" id="hint">${any?'금빛으로 빛나는 자리 중에서 골라요. 빗금 자리를 누르면 이유가 보여요.':'조건을 모두 지키는 자리가 없어서, 남은 자리 아무 곳이나 고를 수 있어요.'}</p>`
+ <p class="hint" id="hint">${room&&room.owners[cur]?'📱 폰으로 고르는 중이에요. (TV에서 대신 눌러도 돼요) ':''}${any?'금빛으로 빛나는 자리 중에서 골라요. 빗금 자리를 누르면 이유가 보여요.':'조건을 모두 지키는 자리가 없어서, 남은 자리 아무 곳이나 고를 수 있어요.'}</p>`
  :`<div class="turn"><strong>모두 골랐어요!</strong></div><p class="hint">배치표 탭에서 결과를 확인하세요.</p>`)+
  `<div class="row"><button class="btn" data-act="undo" ${R.hist.length?'':'disabled'}>되돌리기</button>
  <button class="btn" data-act="rand1" ${cur?'':'disabled'}>이 학생 랜덤 배정</button>
@@ -427,7 +422,7 @@ function renderPick(){const v=$('#v-pick');
  <button class="btn" data-act="flip">${stuView?'교사 시점으로':'학생 시점으로'}</button>
  ${cur?'':'<button class="btn gold" data-act="toDone">배치표 보기 →</button>'}</div>
  <div class="paper">${mapHTML(R.assign,(x,sid)=>{if(sid)return{cls:(Object.values(S.fixed).includes(sid)&&S.fixed[x.id]===sid?'fix':'')+(R.hist[R.hist.length-1]===x.id?' new':'')};const c=cand[x.id];if(!c)return{};return c.ok?{cls:'ok',click:1,empty:'여기!'}:{cls:'no-go',click:1}})}</div>
- <ol class="chips">${R.queue.map((s,i)=>`<li class="${i===R.i?'now':i<R.i?'fin':''}"><b>${R.finish.indexOf(s)+1}</b>${esc(nm[s])}</li>`).join('')}</ol>`}
+ <ol class="chips">${R.queue.map((s,i)=>`<li class="${i===R.i?'now':i<R.i?'fin':''}"><b>${R.finish.indexOf(s)+1}</b>${esc(nm[s])}</li>`).join('')}</ol>`;sendPick()}
 function place(id){const cur=R.queue[R.i];if(!cur||R.assign[id])return;const c=cand[id];
  if(!c||!c.ok){const h=$('#hint');if(h)h.textContent=`${seatName(id)}: ${c?c.why:'고를 수 없는 자리'}`;beep(220,.15);return}
  R.assign[id]=cur;R.hist.push(id);R.i++;beep(780,.12);if(R.i>=R.queue.length){R.phase='done';beep(990,.4)}save();renderPick()}
@@ -459,7 +454,6 @@ function renderSet(){const nm=NM();const opts=(sel)=>`<option value="">선택</o
   <label class="tg">제목의 월 <input id="month" value="${esc(S.month)}" style="width:5em" inputmode="numeric"> 월</label>
   <label class="tg"><input type="checkbox" id="avP" ${S.avoidPartner?'checked':''}> 지난달 짝과 다시 짝 안 되게</label>
   <label class="tg"><input type="checkbox" id="avS" ${S.avoidSeat?'checked':''}> 지난달과 같은 자리 안 되게</label>
-  <label class="tg"><input type="checkbox" id="chO" ${S.cheerOn?'checked':''}> 분단 응원전 켜기 (분단은 ‘지난 배치’ 기준)</label>
   <p>좌석 ${SEATS.length}개 · 학생 ${S.roster.length}명</p></div>
  <div class="card"><h3>분리할 학생</h3><p>짝이 되면 안 되는 두 학생을 정해요. (학생들 화면에는 이유가 ‘분리 조건’으로만 보여요)</p>
   <div class="row"><select id="sa">${opts()}</select><select id="sb">${opts()}</select><button class="btn" data-act="addSep">추가</button></div>
