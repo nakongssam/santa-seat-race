@@ -16,6 +16,7 @@
 :root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+#cv{display:block;width:100%;height:440px}
 #snow{position:fixed;inset:0;pointer-events:none;z-index:0}
 .top,main{position:relative;z-index:1}
 .top{padding:22px max(4vw,14px) 0;max-width:1240px;margin:0 auto}
@@ -37,7 +38,7 @@ button{font-family:inherit}
 :focus-visible{outline:3px solid var(--gold);outline-offset:2px}
 .ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .say{min-height:1.6em;margin:12px 0;font:400 clamp(18px,2.4vw,24px)/1.3 Jua,sans-serif;color:var(--gold)}
-.track{position:relative;background:var(--snow);border-radius:16px;padding:8px 8px 8px 0;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.track{position:relative;background:var(--snow);border-radius:16px;overflow:hidden;box-shadow:0 10px 30px rgba(0,0,0,.35)}
 .lane{display:grid;grid-template-columns:5.6em minmax(0,1fr) 2.6em;align-items:center;height:24px;gap:6px}
 .ln{color:#123;font-size:13px;font-weight:600;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:6px}
 .ln small{color:#7a8b84;font-weight:400}
@@ -160,8 +161,9 @@ label.tg input{width:22px;height:22px;min-height:0}
    <button class="btn" data-act="skip" id="skipBtn">결과 바로 보기</button>
    <button class="btn" data-act="sound" id="snd">소리 켬</button>
   </div>
-  <p id="say" class="say" aria-live="polite">준비되면 ‘출발!’을 눌러요. 별 부스터를 받으면 빨라지고, 눈더미에 빠지면 느려져요.</p>
-  <div class="track"><div id="lanes"></div><div id="cd" class="cd"></div></div>
+  <p id="say" class="say" aria-live="polite">준비되면 ‘출발!’을 눌러요. 앞 썰매나 눈더미에 막히면 옆으로 피해야 해요. 별을 먹으면 부스터!</p>
+  <div class="track"><canvas id="cv"></canvas><div id="cd" class="cd"></div></div>
+  <ol class="chips" id="arr" aria-label="도착 순서"></ol>
   <div class="cheer" id="cheer">
    <p>분단 응원전 — 하얀 막대가 금색 칸에 들어올 때 딱 맞춰 누르세요! PERFECT면 크게 빨라지고, 빗나가면 우리 분단 썰매가 잠깐 미끄러져요. 막 연타하면 손해!</p>
    <div class="cbs">
@@ -248,9 +250,18 @@ function cheer(b){if(!S.cheerOn||!race||!race.running||race.cd)return;const now=
  if(st.combo>0&&st.combo%5===0)say(`🔥 ${b}분단 ${st.combo}콤보! 썰매들이 날아갑니다!`,true);
  else if(race.en[b]>=CMAX&&!race.hot[b]){race.hot[b]=1;say(`📣 ${b}분단 응원 게이지 MAX!`,true)}
  cheerUI()}
-function buildLanes(){const fx=new Set(Object.values(S.fixed));
- const bm=bundanOf();$('#lanes').innerHTML=S.roster.map((s,i)=>`<div class="lane" data-i="${i}"><span class="ln">${S.cheerOn&&bm[s.id]?`<i class="dot d${bm[s.id]}"></i>`:''}${esc(s.name)}${fx.has(s.id)?' <small>고정</small>':''}</span><div class="trk"><svg class="sl" style="color:${hue(i)}"><use href="#sl"/></svg></div><b class="rk"></b></div>`).join('')}
-function measure(){if(!race)return;const t=document.querySelector('.trk'),sl=document.querySelector('.sl');if(t&&sl)race.w=t.clientWidth-sl.getBoundingClientRect().width-10}
+const L=1000,NL=12,SLEN=34,COLB={1:'#d24f7a',2:'#2f6fc4',3:'#6f5fc8',4:'#23905d'};
+const P={run:new Path2D('M3 29 H50 q9 0 11 -8'),post:new Path2D('M14 29 v-6 M40 29 v-6'),body:new Path2D('M5 11 h42 q9 0 9 8 v5 H13 q-8 0 -8 -7z')};
+const cv=$('#cv'),g=cv.getContext('2d');const view={W:800,H:440};
+function measure(){const w=cv.clientWidth||800,h=Math.max(300,Math.round(Math.min(w*.56,innerHeight-(S.cheerOn?200:40))));cv.style.height=h+'px';const d=window.devicePixelRatio||1;cv.width=Math.round(w*d);cv.height=Math.round(h*d);g.setTransform(d,0,0,d,0,0);view.W=w;view.H=h;if(race)draw()}
+function setupRace(){const bm=bundanOf();const idx=shuffle(S.roster.map((_,i)=>i));
+ const racers=idx.map((i,k)=>{const s=S.roster[i],col=Math.floor(k/NL),lane=k%NL;return{sid:s.id,name:s.name,b:bm[s.id]||0,color:hue(i),x:-col*46-(lane%2)*16,y:lane,ty:lane,vmax:46*(.95+Math.random()*.1),v:0,boost:0,blockT:0,said:0,lc:0,done:false}});
+ const piles=[],stars=[];
+ for(let i=0;i<8;i++)piles.push({x:150+i*105+Math.random()*40,y:Math.floor(Math.random()*NL)});
+ for(let i=0;i<7;i++){let y,x=205+i*112+Math.random()*30;do{y=Math.floor(Math.random()*NL)}while(piles.some(p=>Math.abs(p.x-x)<70&&p.y===y));stars.push({x,y,cool:0})}
+ race={running:false,cd:false,en:{1:0,2:0,3:0,4:0},stun:{1:0,2:0,3:0,4:0},cool:{},st:Object.fromEntries([1,2,3,4].map(b=>[b,{n:0,pf:0,gd:0,combo:0,best:0}])),hot:{},msgT:0,leader:null,racers,piles,stars,finish:[]};
+ $('#arr').innerHTML='';draw()}
+const buildLanes=()=>{if(!race||!race.running)setupRace()};
 function say(t,force){if(!race)return $('#say').textContent=t;const now=performance.now();if(!force&&now-race.msgT<900)return;race.msgT=now;$('#say').textContent=t}
 function startRace(){
  if(race&&race.running)return;
@@ -259,31 +270,64 @@ function startRace(){
  if(!S.roster.length){say('설정 탭에서 학생 명단(또는 설정 코드)을 먼저 넣어 주세요.',true);return}
  if(S.roster.length>SEATS.length){say(`학생 ${S.roster.length}명 > 좌석 ${SEATS.length}개예요. 설정에서 명단을 확인해 주세요.`,true);return}
  R={phase:'race',finish:[],assign:{},queue:null,i:0,hist:[]};save();
- buildLanes();$('#podium').innerHTML='';
- const lanes=[...document.querySelectorAll('.lane')];
- const bm=bundanOf();race={running:true,cd:true,en:{1:0,2:0,3:0,4:0},stun:{1:0,2:0,3:0,4:0},cool:{},st:Object.fromEntries([1,2,3,4].map(b=>[b,{n:0,pf:0,gd:0,combo:0,best:0}])),hot:{},msgT:0,leader:null,racers:S.roster.map((s,i)=>({sid:s.id,name:s.name,b:bm[s.id]||0,pos:0,v:(1/22)*(.94+Math.random()*.12),fx:0,fxT:0,done:false,el:lanes[i],sl:lanes[i].querySelector('.sl')})),finish:[]};
- measure();$('#startBtn').disabled=true;
+ setupRace();$('#podium').innerHTML='';race.running=true;race.cd=true;$('.track').scrollIntoView({behavior:'smooth',block:'start'});
+ $('#startBtn').disabled=true;
  const cd=$('#cd');let n=3;cd.classList.add('on');cd.textContent=n;beep(520);
- const iv=setInterval(()=>{n--;if(n>0){cd.textContent=n;beep(520)}else{clearInterval(iv);cd.textContent='출발!';beep(880,.3);race.cd=false;cheerUI();setTimeout(()=>cd.classList.remove('on'),600);say('출발! 산타 썰매들이 달려 나갑니다!',true);race.last=performance.now();requestAnimationFrame(tick)}},800)}
+ const iv=setInterval(()=>{n--;if(n>0){cd.textContent=n;beep(520)}else{clearInterval(iv);cd.textContent='출발!';beep(880,.3);race.cd=false;cheerUI();setTimeout(()=>cd.classList.remove('on'),600);say('출발! 앞이 막히면 옆으로 피해서 달려요!',true);race.last=performance.now();requestAnimationFrame(tick)}},800)}
+// 같은 줄(띠) 안에서 앞에 있는 것 찾기
+function ahead(r,y,act,fromX){let gap=1e9,lv=0,lx=null;
+ for(const o of act){if(o===r||o.x<=fromX||Math.abs(o.y-y)>=.85)continue;const d=o.x-fromX-SLEN;if(d<gap){gap=d;lv=o.v;lx=o.x}}
+ for(const p of race.piles){if(p.x+20<=fromX||Math.abs(p.y-y)>=.8)continue;const d=p.x-fromX-SLEN;if(d<gap){gap=d;lv=0;lx=p.x}}
+ return{gap,lv,lx}}
+function sideFree(r,lane,act){if(lane<0||lane>=NL)return false;
+ for(const o of act){if(o===r)continue;if((Math.abs(o.y-lane)<.9||Math.abs(o.ty-lane)<.5)&&o.x>r.x-SLEN-10&&o.x<r.x+SLEN+10)return false}
+ for(const p of race.piles)if(p.y===lane&&p.x>r.x-10&&p.x<r.x+SLEN+16)return false;return true}
 function step(dt,talk){
  for(const b of [1,2,3,4]){race.en[b]=Math.max(0,race.en[b]-dt*1.6);race.stun[b]=Math.max(0,race.stun[b]-dt);if(race.en[b]<CMAX*.5)race.hot[b]=0}
- for(const r of race.racers){if(r.done)continue;
-  if(r.fxT>0){r.fxT-=dt;if(r.fxT<=0)r.fx=0}
-  else if(Math.random()<dt*.22){r.fx=Math.random()<.55?1:-1;r.fxT=r.fx>0?1.1:.9;
-   if(talk)say(r.fx>0?`⭐ ${r.name} 썰매, 별 부스터!`:`❄️ ${r.name} 썰매가 눈더미에 빠졌어요!`)}
-  const cb=S.cheerOn&&r.b?(race.stun[r.b]>0?.55:1+race.en[r.b]*.05):1;const m=(r.fx>0?1.9:r.fx<0?.3:1)*cb;r.pos+=r.v*m*(.85+Math.random()*.3)*dt;
-  if(r.pos>=1){r.pos=1;r.done=true;r.fx=0;race.finish.push(r);r.rank=race.finish.length;
-   if(talk&&r.rank<=3){say(`🎉 ${r.rank}등 도착! ${r.name}`,true);beep(660+r.rank*-60,.25)}}}
- if(talk){const lead=race.racers.filter(r=>!r.done).sort((a,b)=>b.pos-a.pos)[0];
-  if(lead&&race.finish.length===0&&lead!==race.leader&&lead.pos>.15){race.leader=lead;say(`선두는 ${lead.name}!`)}}}
-function draw(){for(const r of race.racers){r.sl.style.transform=`translateX(${r.pos*race.w}px)`;r.sl.classList.toggle('boost',r.fx>0);r.sl.classList.toggle('stuck',r.fx<0);
- if(r.done&&!r.shown){r.shown=1;r.el.classList.add('done');r.el.querySelector('.rk').textContent=r.rank}}}
-function tick(now){if(!race.running)return;const dt=Math.min(.05,(now-race.last)/1000)*speed;race.last=now;step(dt,true);draw();if(S.cheerOn)cheerUI();
+ for(const s of race.stars)s.cool=Math.max(0,s.cool-dt);
+ const act=race.racers.filter(r=>!r.done).sort((a,b)=>b.x-a.x);
+ for(const r of race.racers)if(r.done){r.x+=r.v*dt}
+ for(const r of act){
+  const cm=S.cheerOn&&r.b?(race.stun[r.b]>0?.55:1+race.en[r.b]*.05):1;r.boost=Math.max(0,r.boost-dt);r.lc=Math.max(0,r.lc-dt);
+  const vdes=r.vmax*cm*(r.boost>0?1.6:1);
+  let a=ahead(r,r.y,act,r.x);
+  if(a.gap<55&&r.lc<=0&&Math.abs(r.y-r.ty)<.1){let best=null,bg=a.gap+15;
+   for(const l of shuffle([r.ty-1,r.ty+1])){if(!sideFree(r,l,act))continue;const f=ahead(r,l,act,r.x).gap;if(f>bg){bg=f;best=l}}
+   if(best!==null){r.ty=best;r.lc=.5}}
+  let v=vdes;if(a.gap<45)v=Math.min(v,a.lv+Math.max(0,a.gap)*1.1);
+  r.v+=Math.max(-150*dt,Math.min(70*dt,v-r.v));if(r.v<0)r.v=0;
+  r.x+=r.v*dt;if(a.lx!==null&&r.x>a.lx-SLEN-1){r.x=Math.max(r.x-r.v*dt,a.lx-SLEN-1);r.v=Math.min(r.v,a.lv)}
+  const dy=r.ty-r.y;r.y+=Math.sign(dy)*Math.min(Math.abs(dy),2.6*dt);
+  if(r.v<vdes*.45&&r.x>0){r.blockT+=dt;if(talk&&r.blockT>1.4&&!r.said){r.said=1;say(`🚧 ${r.name} 썰매 꽉 막혔어요! 옆으로 빠져나가야 해요`)}}else{r.blockT=0;r.said=0}
+  for(const s of race.stars)if(!s.cool&&Math.abs(s.x-(r.x+SLEN*.6))<14&&Math.abs(s.y-r.y)<.55){s.cool=3;r.boost=1.6;if(talk)say(`⭐ ${r.name} 별 획득! 부스터!`);break}
+  if(r.x>=L){r.done=true;race.finish.push(r);r.rank=race.finish.length;
+   if(talk){const li=document.createElement('li');li.innerHTML=`<b>${r.rank}</b>${esc(r.name)}`;$('#arr').appendChild(li);if(r.rank<=3){say(`🎉 ${r.rank}등 도착! ${r.name}`,true);beep(660+r.rank*-60,.25)}}}}
+ if(talk&&!race.finish.length){const lead=act[0];if(lead&&lead!==race.leader&&lead.x>120){race.leader=lead;say(`선두 교체! ${lead.name}`)}}}
+function draw(){const W=view.W,H=view.H;if(!race)return;g.clearRect(0,0,W,H);
+ const k=(W-16)/(L+150),X=x=>8+(x+110)*k,lh=(H-24)/NL,Y=y=>12+(y+.5)*lh;
+ g.fillStyle='#eef4f0';g.fillRect(0,0,W,H);
+ g.strokeStyle='#d3e0d9';g.setLineDash([6,8]);g.lineWidth=1;for(let i=1;i<NL;i++){g.beginPath();g.moveTo(X(0),12+i*lh);g.lineTo(X(L),12+i*lh);g.stroke()}g.setLineDash([]);
+ g.fillStyle='#d7263d';g.fillRect(X(0)-2,12,3,H-24);
+ const cs=Math.max(4,lh/4);for(let i=0;i*cs<H-24;i++)for(let j=0;j<2;j++){g.fillStyle=(i+j)%2?'#222':'#fff';g.fillRect(X(L)+j*cs,12+i*cs,cs,Math.min(cs,H-12-(12+i*cs)))}
+ for(const p of race.piles){const cx=X(p.x+10),cy=Y(p.y)+lh*.25;g.fillStyle='rgba(0,0,0,.12)';g.beginPath();g.ellipse(cx,cy+2,lh*.75,lh*.18,0,0,7);g.fill();g.fillStyle='#fff';g.strokeStyle='#b8cbc2';g.beginPath();g.ellipse(cx,cy-lh*.05,lh*.65,lh*.38,0,Math.PI,0);g.closePath();g.fill();g.stroke()}
+ for(const s of race.stars){if(s.cool)continue;const cx=X(s.x),cy=Y(s.y),R5=lh*.3;g.fillStyle='#f2c14e';g.strokeStyle='#b08a2e';g.beginPath();for(let i=0;i<10;i++){const rr=i%2?R5*.45:R5,an=-Math.PI/2+i*Math.PI/5;g.lineTo(cx+rr*Math.cos(an),cy+rr*Math.sin(an))}g.closePath();g.fill();g.stroke()}
+ const sw=SLEN*k,sc=sw/64;const fs=Math.max(10,Math.min(13,lh*.36));g.font=`600 ${fs}px "Noto Sans KR",sans-serif`;g.textAlign='center';
+ for(const r of [...race.racers].sort((a,b)=>a.y-b.y)){if(r.x>L+38)continue;const px=X(r.x),py=Y(r.y)-sw*34/64*.55;
+  if(r.boost>0){g.fillStyle='rgba(242,193,78,.55)';g.fillRect(px-sw*.6,py+sw*.15,sw*.6,sw*.25)}
+  g.save();g.translate(px,py);g.scale(sc,sc);if(r.blockT>.6)g.globalAlpha=.6;
+  g.lineCap='round';g.strokeStyle='#b08a2e';g.lineWidth=3;g.stroke(P.run);g.lineWidth=2.5;g.stroke(P.post);
+  g.fillStyle=r.color;g.fill(P.body);g.fillStyle='#f2c14e';g.fillRect(17,2,13,10);g.fillStyle='#d7263d';g.fillRect(22.3,2,2.6,10);g.fillStyle='#fff';g.fillRect(31,5,9,7);g.restore();
+  const tx=px+sw/2,ty=py-2;g.lineWidth=3;g.strokeStyle='rgba(255,255,255,.9)';g.strokeText(r.name,tx,ty);g.fillStyle=S.cheerOn&&r.b?COLB[r.b]:'#123';g.fillText(r.name,tx,ty);
+  if(r.blockT>.6){g.fillStyle='#d7263d';g.fillText('!',px+sw+4,py+sw*.3)}}}
+function tick(now){if(!race.running)return;const dt=Math.min(.05,(now-race.last)/1000)*speed;race.last=now;
+ const n=Math.ceil(dt/.02);for(let i=0;i<n;i++)step(dt/n,true);draw();if(S.cheerOn)cheerUI();
  if(race.finish.length<race.racers.length)requestAnimationFrame(tick);else endRace()}
 function skipRace(){if(!race||!race.running){say('먼저 출발을 눌러 주세요.',true);return}
- while(race.finish.length<race.racers.length)step(.05,false);draw();endRace()}
+ let it=0;while(race.finish.length<race.racers.length&&it++<20000)step(.02,false);
+ for(const r of race.racers.filter(r=>!r.done).sort((a,b)=>b.x-a.x)){r.done=true;race.finish.push(r);r.rank=race.finish.length}
+ $('#arr').innerHTML='';draw();endRace()}
 function endRace(){race.running=false;cheerUI();$('#startBtn').disabled=false;
- R.finish=race.finish.map(r=>r.sid);R.cheer=S.cheerOn?race.st:null;R.phase='raced';save();say('모든 썰매 도착! 이제 1등부터 자리를 골라요.',true);beep(990,.4);showPodium()}
+ R.finish=race.finish.map(r=>r.sid);R.cheer=S.cheerOn?race.st:null;R.phase='raced';save();say('모든 썰매 도착! 이제 1등부터 자리를 골라요.',true);beep(990,.4);showPodium();$('#arr').innerHTML=''}
 function cheerStats(){const c=R.cheer;if(!c)return'';const bm=bundanOf();const avg={};
  for(const b of [1,2,3,4]){const rk=R.finish.map((s,i)=>bm[s]===b?i+1:0).filter(Boolean);avg[b]=rk.length?rk.reduce((x,y)=>x+y,0)/rk.length:99}
  const win=[1,2,3,4].sort((x,y)=>avg[x]-avg[y])[0];
@@ -401,7 +445,7 @@ document.addEventListener('click',e=>{const tb=e.target.closest('#tabs button');
  if(a==='exportCode'){navigator.clipboard&&navigator.clipboard.writeText(toCode()).then(()=>toast('설정 코드를 복사했어요'),()=>{$('#codeIn').value=toCode();toast('복사가 막혀서 아래 칸에 넣었어요')})}
  if(a==='resetAll'){if(armed!=='resetAll'){armed='resetAll';b.textContent='모두 지울까요? 한 번 더';return}armed=null;try{localStorage.removeItem(KEY)}catch(e){}location.reload()}
 });
-addEventListener('resize',()=>{measure();if(race)draw()});
+addEventListener('resize',measure);
 const toCode=()=>'SANTA1:'+btoa(unescape(encodeURIComponent(JSON.stringify({cls:S.cls,month:S.month,roster:S.roster,last:S.last,fixed:S.fixed,sep:S.sep}))));
 function fromCode(t){t=t.trim();if(!t.startsWith('SANTA1:'))throw 0;const d=JSON.parse(decodeURIComponent(escape(atob(t.slice(7)))));if(!Array.isArray(d.roster))throw 0;
  S={...S,cls:d.cls||S.cls,month:d.month||S.month,roster:d.roster.map(x=>({id:String(x.id),name:String(x.name)})),last:d.last||{},fixed:d.fixed||{},sep:d.sep||[]};R={phase:'ready',finish:[],assign:{},queue:null,i:0,hist:[]};save()}
@@ -413,7 +457,7 @@ document.addEventListener('keydown',e=>{if(e.repeat||/INPUT|TEXTAREA|SELECT/.tes
  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const loop=t=>{g.clearRect(0,0,W,H);g.fillStyle='rgba(255,255,255,.55)';for(const p of f){if(!still){p.y+=p.v;p.x+=Math.sin(t/1400+p.d)*.3;if(p.y>H){p.y=-4;p.x=Math.random()*W}}g.beginPath();g.arc(p.x,p.y,p.r,0,7);g.fill()}if(!still)requestAnimationFrame(loop)};requestAnimationFrame(loop)}
 
-$('#mon').textContent=S.month;$('#cls').textContent=S.cls;buildLanes();showPodium();cheerUI();if(!S.roster.length)$('#say').textContent='처음이신가요? 설정 탭에서 학생 명단이나 설정 코드를 넣으면 시작할 수 있어요.';
+$('#mon').textContent=S.month;$('#cls').textContent=S.cls;measure();buildLanes();showPodium();cheerUI();if(!S.roster.length)$('#say').textContent='처음이신가요? 설정 탭에서 학생 명단이나 설정 코드를 넣으면 시작할 수 있어요.';
 if(R.phase==='race'){R.phase='ready';R.finish=[];save()}
 }
 </script>
