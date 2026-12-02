@@ -123,6 +123,14 @@ label.tg input{width:22px;height:22px;min-height:0}
 .dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:1px}
 .d1{background:var(--pink)}.d2{background:var(--blue)}.d3{background:var(--pur)}.d4{background:var(--grn)}
 @media(prefers-reduced-motion:reduce){.cb.hot{animation:none}}
+.room{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:start;background:rgba(255,255,255,.08);border-radius:16px;padding:16px;margin:0 0 14px}
+.room[hidden]{display:none}
+.qr{background:#fff;padding:10px;border-radius:12px;width:180px;height:180px}
+.qr img,.qr canvas{display:block;width:160px!important;height:160px!important}
+.rc{margin:0;font:400 clamp(26px,4vw,40px)/1.1 Jua,sans-serif}.rc b{color:var(--gold);letter-spacing:.08em}
+.ru{margin:4px 0 8px;color:var(--mut);font-size:14px;overflow-wrap:anywhere}
+.room .chips{margin:8px 0}
+@media(max-width:600px){.room{grid-template-columns:minmax(0,1fr)}}
 .toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--gold);color:#2a2005;padding:10px 18px;border-radius:999px;font-weight:600;z-index:9;display:none}
 .toast.on{display:block}
 @media(max-width:700px){.set{grid-template-columns:minmax(0,1fr)}.map{gap:3px}.seat{min-height:46px;border-radius:7px}.seat .no{font-size:10px}.lane{grid-template-columns:4.6em minmax(0,1fr) 2.2em;height:22px}.sl{width:34px;height:18px;margin-top:-9px}.podium{gap:6px}}
@@ -160,7 +168,9 @@ label.tg input{width:22px;height:22px;min-height:0}
    <button class="btn" data-act="speed" id="spd">속도 1배</button>
    <button class="btn" data-act="skip" id="skipBtn">결과 바로 보기</button>
    <button class="btn" data-act="sound" id="snd">소리 켬</button>
+   <button class="btn gold" data-act="room" id="roomBtn">📱 폰 접속 열기</button>
   </div>
+  <div class="room" id="roomBox" hidden><div class="qr" id="qr"></div><div id="roomInfo"></div></div>
   <p id="say" class="say" aria-live="polite">준비되면 ‘출발!’을 눌러요. 모두 같은 선에서 출발! ⭐ 별은 빨라지고, 🕳️ 구덩이는 느려져요. 앞 썰매에 막히면 옆으로 피해야 해요.</p>
   <div class="track"><canvas id="cv"></canvas><div id="cd" class="cd"></div></div>
   <ol class="chips" id="arr" aria-label="도착 순서"></ol>
@@ -180,6 +190,8 @@ label.tg input{width:22px;height:22px;min-height:0}
  <section id="v-set" class="view"></section>
 </main>
 <div class="toast" id="toast"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/dist/umd/supabase.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 {
 const KEY='santa-seat-1-7-v1';
@@ -231,17 +243,65 @@ function mapHTML(assign,cell){const nm=NM();let h='';
  const desk='<div class="desk">교 탁</div>';
  return (stuView?desk:'')+`<div class="map">${h}</div>`+(stuView?'':desk)+`<p class="note">※ ${stuView?'학생 자리에서 교탁을 바라보는 시점 (위 = 교탁 쪽)':'교탁에서 뒤를 바라보는 시점 (위 = 뒤쪽, 아래 = 교탁 쪽)'}</p>`}
 
+/* ---------- 폰 접속 (Supabase Realtime) ---------- */
+const SB_URL='https://tqdkwptubovtcxpinmgi.supabase.co',SB_KEY='sb_publishable_CxVENJVFoNtjZkJGYjMaxA_UxzpvuWT';
+const LOCAL=new URLSearchParams(location.search).has('local');
+function openConn(code,onMsg){
+ if(LOCAL){const bc=new BroadcastChannel('santa-'+code);bc.onmessage=e=>onMsg(e.data);return{send:m=>bc.postMessage(m),close:()=>bc.close(),ready:Promise.resolve()}}
+ const sb=window.supabase.createClient(SB_URL,SB_KEY);const ch=sb.channel('santa-'+code,{config:{broadcast:{self:false}}});
+ ch.on('broadcast',{event:'m'},({payload})=>onMsg(payload));
+ const ready=new Promise((res,rej)=>{ch.subscribe(st=>{if(st==='SUBSCRIBED')res();else if(st==='CHANNEL_ERROR'||st==='TIMED_OUT')rej(st)});setTimeout(()=>rej('timeout'),10000)});
+ return{send:m=>ch.send({type:'broadcast',event:'m',payload:m}),close:()=>sb.removeChannel(ch),ready}}
+let room=null;
+const useCheer=()=>S.cheerOn&&!room;
+const roomSend=m=>{if(room&&room.conn)try{room.conn.send(m)}catch(e){}};
+const playURL=()=>new URL('play.html?r='+room.code+(LOCAL?'&local=1':''),location.href).href;
+const phaseName=()=>race&&race.running?(race.cd?'cd':'race'):(R.finish.length&&R.phase!=='ready'?'end':'lobby');
+function sendLobby(){if(!room)return;roomSend({t:'lobby',ph:phaseName(),list:S.roster.map((s,i)=>[s.id,s.name,room.owners[s.id]||'',hue(i)])})}
+function renderRoomInfo(){if(!room)return;const n=Object.keys(room.owners).length;
+ $('#roomInfo').innerHTML=`<p class="rc">접속 코드 <b>${room.code}</b></p><p class="ru">${esc(playURL())}</p>
+ <p>폰으로 QR을 찍고 <b>자기 이름</b>을 고르세요 · <b style="color:var(--gold)">${n}</b> / ${S.roster.length}명 접속</p>
+ <ul class="chips">${S.roster.map(s=>`<li class="${room.owners[s.id]?'now':''}">${esc(s.name)}</li>`).join('')}</ul>
+ <p class="hint" style="margin:0">폰으로 ▲▼ 줄 바꾸기, 점프로 구덩이 넘기! 접속 안 한 썰매는 컴퓨터가 운전해요.</p>`}
+function markHumans(){if(race)for(const r of race.racers)r.human=!!(room&&room.owners[r.sid])}
+async function toggleRoom(){
+ if(room){if(race&&race.running)return toast('레이스 중에는 닫을 수 없어요');try{room.conn.close()}catch(e){}room=null;$('#roomBox').hidden=true;$('#roomBtn').textContent='📱 폰 접속 열기';markHumans();cheerUI();measure();return}
+ if(!S.roster.length)return toast('설정에서 명단을 먼저 넣어 주세요');
+ if(!LOCAL&&!window.supabase)return toast('접속 라이브러리를 불러오지 못했어요. 인터넷 연결을 확인해 주세요');
+ const code=String(1000+Math.floor(Math.random()*9000));room={code,owners:{},cids:{},stT:0};
+ $('#roomBtn').textContent='연결 중…';
+ try{room.conn=openConn(code,onRoomMsg);await room.conn.ready}catch(e){room=null;$('#roomBtn').textContent='📱 폰 접속 열기';return toast('접속 서버에 연결하지 못했어요')}
+ $('#roomBtn').textContent='📱 폰 접속 닫기';$('#roomBox').hidden=false;$('#qr').innerHTML='';
+ try{new QRCode($('#qr'),{text:playURL(),width:160,height:160,correctLevel:QRCode.CorrectLevel.M})}catch(e){$('#qr').textContent='QR 없음'}
+ renderRoomInfo();sendLobby();cheerUI();measure()}
+function onRoomMsg(m){if(!room||!m||!m.t)return;
+ if(m.t==='hello'){sendLobby();if(race&&race.running)sendStatus();return}
+ if(m.t==='claim'){const cur=room.cids[m.cid];
+  if(m.sid&&room.owners[m.sid]&&room.owners[m.sid]!==m.cid)return sendLobby();
+  if(race&&race.running&&cur)return sendLobby();
+  if(cur){delete room.owners[cur];delete room.cids[m.cid]}
+  if(m.sid&&S.roster.some(s=>s.id===m.sid)){room.owners[m.sid]=m.cid;room.cids[m.cid]=m.sid}
+  sendLobby();renderRoomInfo();markHumans();if(race)draw();return}
+ if(m.t==='in'){const sid=room.cids[m.cid];if(!sid||!race||!race.running||race.cd)return;const r=race.racers.find(x=>x.sid===sid);if(r&&!r.done)control(r,m.a)}}
+function control(r,a){const act=race.racers.filter(x=>!x.done);r.human=true;
+ if(a==='up'||a==='down'){const l=r.ty+(a==='up'?-1:1);if(Math.abs(r.y-r.ty)<.35&&sideFree(r,l,act))r.ty=l;else r.ev=r.ev||4}
+ if(a==='jump'&&r.jcd<=0){r.jump=.7;r.jcd=4}}
+function sendStatus(final){if(!room||!race)return;room.stT=performance.now();
+ const order=[...race.finish,...race.racers.filter(r=>!r.done).sort((a,b)=>b.x-a.x)];const p={};
+ order.forEach((r,i)=>{if(room.owners[r.sid]){p[r.sid]=[i+1,Math.round(r.ty),r.ev||(r.blockT>.6?3:0),r.done?1:0,Math.min(100,Math.round(r.x/L*100)),r.jcd>0?1:0];r.ev=0}});
+ roomSend({t:'st',ph:final?'end':'race',p,n:race.racers.length,nl:NL})}
+
 /* ---------- 레이스 ---------- */
 let race=null;
 const hue=i=>`hsl(${(i*47)%360} 70% 45%)`;
 const bundanOf=()=>{const m={};for(const id in S.last)m[S.last[id]]=SEAT[id]?SEAT[id].b:0;return m};
 const CMAX=12,PER={1:1.15,2:1.3,3:1.05,4:1.22},PH={1:0,2:1.7,3:3.1,4:4.4};
 const curX=(b,t)=>.5+.5*Math.sin(t/1000*2*Math.PI/PER[b]+PH[b]);
-function cheerUI(){const el=$('#cheer');el.hidden=!S.cheerOn;const on=race&&race.running&&!race.cd;el.style.opacity=on?1:.6;const t=performance.now();
+function cheerUI(){const el=$('#cheer');el.hidden=!useCheer();const on=race&&race.running&&!race.cd;el.style.opacity=on?1:.6;const t=performance.now();
  for(const b of [1,2,3,4]){const e=document.querySelector(`.cb[data-cheer="${b}"]`);const v=on?race.en[b]:0;e.querySelector('i').style.width=(v/CMAX*100)+'%';e.classList.toggle('hot',v>CMAX*.8);e.classList.toggle('stun',on&&race.stun[b]>0);
   e.querySelector('u').style.left=(on?curX(b,t)*100:50)+'%';if(!on&&!race)e.querySelector('.fb').textContent=''}}
 function fbk(b,txt,c){const f=document.querySelector(`.cb[data-cheer="${b}"] .fb`);f.textContent=txt;f.className='fb '+c;clearTimeout(f._t);f._t=setTimeout(()=>{f.textContent='';f.className='fb'},700)}
-function cheer(b){if(!S.cheerOn||!race||!race.running||race.cd)return;const now=performance.now();if(now-(race.cool[b]||0)<180)return;race.cool[b]=now;
+function cheer(b){if(!useCheer()||!race||!race.running||race.cd)return;const now=performance.now();if(now-(race.cool[b]||0)<180)return;race.cool[b]=now;
  const d=Math.abs(curX(b,now)-.5);const st=race.st[b];st.n++;
  if(d<=.03){race.en[b]=Math.min(CMAX,race.en[b]+4);st.pf++;st.combo++;fbk(b,'PERFECT!','pf');beep(1180,.08)}
  else if(d<=.12){race.en[b]=Math.min(CMAX,race.en[b]+2);st.gd++;st.combo++;fbk(b,'GOOD','gd');beep(880,.06)}
@@ -253,11 +313,11 @@ function cheer(b){if(!S.cheerOn||!race||!race.running||race.cd)return;const now=
 const L=1000,NL=17,SLEN=34,COLB={1:'#d24f7a',2:'#2f6fc4',3:'#6f5fc8',4:'#23905d'};
 const P={run:new Path2D('M3 29 H50 q9 0 11 -8'),post:new Path2D('M14 29 v-6 M40 29 v-6'),body:new Path2D('M5 11 h42 q9 0 9 8 v5 H13 q-8 0 -8 -7z')};
 const cv=$('#cv'),g=cv.getContext('2d');const view={W:800,H:440};
-function measure(){const w=cv.clientWidth||800,h=Math.max(300,Math.round(Math.min(w*.56,innerHeight-(S.cheerOn?200:40))));cv.style.height=h+'px';const d=window.devicePixelRatio||1;cv.width=Math.round(w*d);cv.height=Math.round(h*d);g.setTransform(d,0,0,d,0,0);view.W=w;view.H=h;if(race)draw()}
+function measure(){const w=cv.clientWidth||800,h=Math.max(300,Math.round(Math.min(w*.56,innerHeight-(useCheer()?200:40))));cv.style.height=h+'px';const d=window.devicePixelRatio||1;cv.width=Math.round(w*d);cv.height=Math.round(h*d);g.setTransform(d,0,0,d,0,0);view.W=w;view.H=h;if(race)draw()}
 function setupRace(){const bm=bundanOf();const n=S.roster.length;const idx=shuffle(S.roster.map((_,i)=>i));
- const racers=idx.map((i,k)=>{const s=S.roster[i],y=n>1?k*(NL-1)/(n-1):(NL-1)/2;return{sid:s.id,name:s.name,b:bm[s.id]||0,color:hue(i),x:0,y,ty:Math.round(y),vmax:46*(.97+Math.random()*.06),v:0,boost:0,slow:0,blockT:0,said:0,lc:0,dodge:{},done:false}});
- const items=[];const place=(kind)=>{for(let t=0;t<50;t++){const x=110+Math.random()*(L-200),y=Math.floor(Math.random()*NL);if(items.every(o=>o.y!==y||Math.abs(o.x-x)>70)){items.push({kind,x,y,cool:0});return}}};
- for(let i=0;i<14;i++)place('star');for(let i=0;i<14;i++)place('pit');
+ const racers=idx.map((i,k)=>{const s=S.roster[i],y=n>1?k*(NL-1)/(n-1):(NL-1)/2;return{sid:s.id,name:s.name,b:bm[s.id]||0,color:hue(i),x:0,y,ty:Math.round(y),vmax:46*(.97+Math.random()*.06),v:0,boost:0,slow:0,blockT:0,said:0,lc:0,dodge:{},done:false,human:!!(room&&room.owners[s.id]),jump:0,jcd:0,ev:0}});
+ // 공정하게: 모든 줄에 별 1개, 구덩이 1개씩 (위치만 무작위)
+ const items=[];for(let y=0;y<NL;y++){const xs=120+Math.random()*(L-240);let xp;do{xp=120+Math.random()*(L-240)}while(Math.abs(xp-xs)<120);items.push({kind:'star',x:xs,y,cool:0},{kind:'pit',x:xp,y,cool:0})}
  race={running:false,cd:false,en:{1:0,2:0,3:0,4:0},stun:{1:0,2:0,3:0,4:0},cool:{},st:Object.fromEntries([1,2,3,4].map(b=>[b,{n:0,pf:0,gd:0,combo:0,best:0}])),hot:{},msgT:0,leader:null,racers,piles:[],stars:items.filter(o=>o.kind==='star'),pits:items.filter(o=>o.kind==='pit'),finish:[]};
  $('#arr').innerHTML='';draw()}
 const buildLanes=()=>{if(!race||!race.running)setupRace()};
@@ -272,7 +332,7 @@ function startRace(){
  setupRace();$('#podium').innerHTML='';race.running=true;race.cd=true;$('.track').scrollIntoView({behavior:'smooth',block:'start'});
  $('#startBtn').disabled=true;
  const cd=$('#cd');let n=3;cd.classList.add('on');cd.textContent=n;beep(520);
- const iv=setInterval(()=>{n--;if(n>0){cd.textContent=n;beep(520)}else{clearInterval(iv);cd.textContent='출발!';beep(880,.3);race.cd=false;cheerUI();setTimeout(()=>cd.classList.remove('on'),600);say('출발! 별은 먹고, 구덩이는 피하고!',true);race.last=performance.now();requestAnimationFrame(tick)}},800)}
+ roomSend({t:'st',ph:'cd',n});const iv=setInterval(()=>{n--;roomSend({t:'st',ph:n>0?'cd':'race',n,p:{}});if(n>0){cd.textContent=n;beep(520)}else{clearInterval(iv);cd.textContent='출발!';beep(880,.3);race.cd=false;cheerUI();setTimeout(()=>cd.classList.remove('on'),600);say('출발! 별은 먹고, 구덩이는 피하고!',true);race.last=performance.now();requestAnimationFrame(tick)}},800)}
 // 같은 줄(띠) 안에서 앞에 있는 것 찾기
 function ahead(r,y,act,fromX){let gap=1e9,lv=0,lx=null;
  for(const o of act){if(o===r||o.x<=fromX||Math.abs(o.y-y)>=.85)continue;const d=o.x-fromX-SLEN;if(d<gap){gap=d;lv=o.v;lx=o.x}}
@@ -287,12 +347,12 @@ function step(dt,talk){
  const act=race.racers.filter(r=>!r.done).sort((a,b)=>b.x-a.x);
  for(const r of race.racers)if(r.done){r.x+=r.v*dt}
  for(const r of act){
-  const cm=S.cheerOn&&r.b?(race.stun[r.b]>0?.55:1+race.en[r.b]*.05):1;r.boost=Math.max(0,r.boost-dt);r.lc=Math.max(0,r.lc-dt);
-  r.slow=Math.max(0,r.slow-dt);const vdes=r.vmax*cm*(r.boost>0?1.6:1)*(r.slow>0?.35:1);
+  const cm=useCheer()&&r.b?(race.stun[r.b]>0?.55:1+race.en[r.b]*.05):1;r.boost=Math.max(0,r.boost-dt);r.lc=Math.max(0,r.lc-dt);
+  r.slow=Math.max(0,r.slow-dt);r.jump=Math.max(0,r.jump-dt);r.jcd=Math.max(0,r.jcd-dt);const vdes=r.vmax*cm*(r.boost>0?1.6:1)*(r.slow>0?.35:1);
   let a=ahead(r,r.y,act,r.x);
   // 구덩이가 보이면 절반 확률로 피하려고 시도 (못 보면 그냥 빠짐)
-  for(let pi=0;pi<race.pits.length;pi++){const q=race.pits[pi];const d=q.x-(r.x+SLEN);if(d>0&&d<50&&Math.abs(q.y-r.y)<.6){if(r.dodge[pi]===undefined)r.dodge[pi]=Math.random()<.5;if(r.dodge[pi]&&a.gap>d){a={gap:d,lv:r.v,lx:null}}}}
-  if(a.gap<55&&r.lc<=0&&Math.abs(r.y-r.ty)<.1){let best=null,bg=a.gap+15;
+  if(!r.human)for(let pi=0;pi<race.pits.length;pi++){const q=race.pits[pi];const d=q.x-(r.x+SLEN);if(d>0&&d<50&&Math.abs(q.y-r.y)<.6){if(r.dodge[pi]===undefined)r.dodge[pi]=Math.random()<.5;if(r.dodge[pi]&&a.gap>d){a={gap:d,lv:r.v,lx:null}}}}
+  if(!r.human&&a.gap<55&&r.lc<=0&&Math.abs(r.y-r.ty)<.1){let best=null,bg=a.gap+15;
    for(const l of shuffle([r.ty-1,r.ty+1])){if(!sideFree(r,l,act))continue;const f=ahead(r,l,act,r.x).gap;if(f>bg){bg=f;best=l}}
    if(best!==null){r.ty=best;r.lc=.5}}
   let v=vdes;if(a.gap<45)v=Math.min(v,a.lv+Math.max(0,a.gap)*1.1);
@@ -300,8 +360,8 @@ function step(dt,talk){
   r.x+=r.v*dt;if(a.lx!==null&&r.x>a.lx-SLEN-1){r.x=Math.max(r.x-r.v*dt,a.lx-SLEN-1);r.v=Math.min(r.v,a.lv)}
   const dy=r.ty-r.y;r.y+=Math.sign(dy)*Math.min(Math.abs(dy),2.6*dt);
   if(r.v<vdes*.45&&r.x>0){r.blockT+=dt;if(talk&&r.blockT>1.4&&!r.said){r.said=1;say(`🚧 ${r.name} 썰매 꽉 막혔어요! 옆으로 빠져나가야 해요`)}}else{r.blockT=0;r.said=0}
-  for(const q of race.pits)if(Math.abs(q.x-(r.x+SLEN*.5))<12&&Math.abs(q.y-r.y)<.5&&r.slow<=0&&r.lastPit!==q){r.lastPit=q;r.slow=1.1;r.boost=0;if(talk)say(`🕳️ ${r.name} 썰매, 구덩이에 빠졌어요!`);break}
-  for(const s of race.stars)if(!s.cool&&Math.abs(s.x-(r.x+SLEN*.6))<14&&Math.abs(s.y-r.y)<.55){s.cool=3;r.boost=1.6;r.slow=0;if(talk)say(`⭐ ${r.name} 별 획득! 부스터!`);break}
+  if(r.jump<=0)for(const q of race.pits)if(Math.abs(q.x-(r.x+SLEN*.5))<12&&Math.abs(q.y-r.y)<.5&&r.slow<=0&&r.lastPit!==q){r.lastPit=q;r.slow=1.1;r.boost=0;r.ev=2;if(talk)say(`🕳️ ${r.name} 썰매, 구덩이에 빠졌어요!`);break}
+  for(const s of race.stars)if(!s.cool&&Math.abs(s.x-(r.x+SLEN*.6))<14&&Math.abs(s.y-r.y)<.55){s.cool=3;r.boost=1.6;r.slow=0;r.ev=1;if(talk)say(`⭐ ${r.name} 별 획득! 부스터!`);break}
   if(r.x>=L){r.done=true;race.finish.push(r);r.rank=race.finish.length;
    if(talk){const li=document.createElement('li');li.innerHTML=`<b>${r.rank}</b>${esc(r.name)}`;$('#arr').appendChild(li);if(r.rank<=3){say(`🎉 ${r.rank}등 도착! ${r.name}`,true);beep(660+r.rank*-60,.25)}}}}
  if(talk&&!race.finish.length){const lead=act[0];if(lead&&lead!==race.leader&&lead.x>120){race.leader=lead;say(`선두 교체! ${lead.name}`)}}}
@@ -314,22 +374,23 @@ function draw(){const W=view.W,H=view.H;if(!race)return;g.clearRect(0,0,W,H);
  for(const q of race.pits){const cx=X(q.x),cy=Y(q.y)+lh*.18;g.fillStyle='#c9d8d0';g.beginPath();g.ellipse(cx,cy,lh*.62,lh*.26,0,0,7);g.fill();g.fillStyle='#3b4a44';g.beginPath();g.ellipse(cx,cy+1,lh*.48,lh*.17,0,0,7);g.fill()}
  for(const s of race.stars){if(s.cool)continue;const cx=X(s.x),cy=Y(s.y),R5=lh*.3;g.fillStyle='#f2c14e';g.strokeStyle='#b08a2e';g.beginPath();for(let i=0;i<10;i++){const rr=i%2?R5*.45:R5,an=-Math.PI/2+i*Math.PI/5;g.lineTo(cx+rr*Math.cos(an),cy+rr*Math.sin(an))}g.closePath();g.fill();g.stroke()}
  const sw=SLEN*k,sc=sw/64;const fs=Math.max(10,Math.min(13,lh*.36));g.font=`600 ${fs}px "Noto Sans KR",sans-serif`;g.textAlign='center';
- for(const r of [...race.racers].sort((a,b)=>a.y-b.y)){if(r.x>L+38)continue;const px=X(r.x),py=Y(r.y)-sw*34/64*.55;
+ for(const r of [...race.racers].sort((a,b)=>a.y-b.y)){if(r.x>L+38)continue;const px=X(r.x),py0=Y(r.y)-sw*34/64*.55,py=py0-(r.jump>0?Math.sin(r.jump/.7*Math.PI)*lh*.45:0);
+  if(r.jump>0){g.fillStyle='rgba(0,0,0,.15)';g.beginPath();g.ellipse(px+sw/2,py0+sw*.5,sw*.45,sw*.08,0,0,7);g.fill()}
   if(r.boost>0){g.fillStyle='rgba(242,193,78,.55)';g.fillRect(px-sw*.6,py+sw*.15,sw*.6,sw*.25)}
   g.save();g.translate(px,py);g.scale(sc,sc);if(r.blockT>.6||r.slow>0)g.globalAlpha=.55;
   g.lineCap='round';g.strokeStyle='#b08a2e';g.lineWidth=3;g.stroke(P.run);g.lineWidth=2.5;g.stroke(P.post);
   g.fillStyle=r.color;g.fill(P.body);g.fillStyle='#f2c14e';g.fillRect(17,2,13,10);g.fillStyle='#d7263d';g.fillRect(22.3,2,2.6,10);g.fillStyle='#fff';g.fillRect(31,5,9,7);g.restore();
-  const tx=px+sw/2,ty=py-2;g.lineWidth=3;g.strokeStyle='rgba(255,255,255,.9)';g.strokeText(r.name,tx,ty);g.fillStyle=S.cheerOn&&r.b?COLB[r.b]:'#123';g.fillText(r.name,tx,ty);
+  const tx=px+sw/2,ty=py-2;g.lineWidth=3;g.strokeStyle='rgba(255,255,255,.9)';g.strokeText((r.human?'📱':'')+r.name,tx,ty);g.fillStyle=useCheer()&&r.b?COLB[r.b]:'#123';g.fillText((r.human?'📱':'')+r.name,tx,ty);
   if(r.blockT>.6){g.fillStyle='#d7263d';g.fillText('!',px+sw+4,py+sw*.3)}}}
 function tick(now){if(!race.running)return;const dt=Math.min(.05,(now-race.last)/1000)*speed;race.last=now;
- const n=Math.ceil(dt/.02);for(let i=0;i<n;i++)step(dt/n,true);draw();if(S.cheerOn)cheerUI();
+ const n=Math.ceil(dt/.02);for(let i=0;i<n;i++)step(dt/n,true);draw();if(useCheer())cheerUI();if(room&&now-(room.stT||0)>1000)sendStatus();
  if(race.finish.length<race.racers.length)requestAnimationFrame(tick);else endRace()}
 function skipRace(){if(!race||!race.running){say('먼저 출발을 눌러 주세요.',true);return}
  let it=0;while(race.finish.length<race.racers.length&&it++<20000)step(.02,false);
  for(const r of race.racers.filter(r=>!r.done).sort((a,b)=>b.x-a.x)){r.done=true;race.finish.push(r);r.rank=race.finish.length}
  $('#arr').innerHTML='';draw();endRace()}
-function endRace(){race.running=false;cheerUI();$('#startBtn').disabled=false;
- R.finish=race.finish.map(r=>r.sid);R.cheer=S.cheerOn?race.st:null;R.phase='raced';save();say('모든 썰매 도착! 이제 1등부터 자리를 골라요.',true);beep(990,.4);showPodium();$('#arr').innerHTML=''}
+function endRace(){race.running=false;cheerUI();sendStatus(true);$('#startBtn').disabled=false;
+ R.finish=race.finish.map(r=>r.sid);R.cheer=useCheer()?race.st:null;R.phase='raced';save();say('모든 썰매 도착! 이제 1등부터 자리를 골라요.',true);beep(990,.4);showPodium();$('#arr').innerHTML=''}
 function cheerStats(){const c=R.cheer;if(!c)return'';const bm=bundanOf();const avg={};
  for(const b of [1,2,3,4]){const rk=R.finish.map((s,i)=>bm[s]===b?i+1:0).filter(Boolean);avg[b]=rk.length?rk.reduce((x,y)=>x+y,0)/rk.length:99}
  const win=[1,2,3,4].sort((x,y)=>avg[x]-avg[y])[0];
@@ -429,6 +490,7 @@ document.addEventListener('click',e=>{const tb=e.target.closest('#tabs button');
  if(a==='start')startRace();
  if(a==='speed'){speed=speed===1?2:speed===2?4:1;b.textContent=`속도 ${speed}배`}
  if(a==='skip')skipRace();
+ if(a==='room')toggleRoom();
  if(a==='sound'){soundOn=!soundOn;b.textContent=soundOn?'소리 켬':'소리 끔'}
  if(a==='toPick'){initPick();show('pick')}
  if(a==='undo')undo();if(a==='rand1')rand1();if(a==='autoRest')autoRest();
