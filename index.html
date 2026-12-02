@@ -270,7 +270,7 @@ function renderRoomInfo(){if(!room)return;const n=Object.keys(room.owners).lengt
  $('#roomInfo').innerHTML=`<p class="rc">접속 코드 <b>${room.code}</b></p><p class="ru">${esc(playURL())}</p>
  <p>폰으로 QR을 찍고 <b>자기 이름</b>을 고르세요 · <b style="color:var(--gold)">${n}</b> / ${S.roster.length}명 접속</p>
  <ul class="chips">${S.roster.map(s=>`<li class="${room.owners[s.id]?'now':''}">${esc(s.name)}</li>`).join('')}</ul>
- <p class="hint" style="margin:0">출발하면 폰의 ‘달려!’ 버튼을 빨리 누를수록 내 썰매가 빨라져요. 접속 안 한 썰매는 컴퓨터가 보통 속도로 달려요.</p>`}
+ <p class="hint" style="margin:0">출발하면 폰의 ‘달려!’ 버튼을 빨리 누를수록 내 썰매가 빨라져요. 안 누르는 썰매는 제자리에 서 있어요.</p>`}
 function markHumans(){if(race)for(const r of race.racers)r.human=!!(room&&room.owners[r.sid])}
 async function toggleRoom(){
  if(room){if(race&&race.running)return toast('레이스 중에는 닫을 수 없어요');try{room.conn.close();room.inbox.close()}catch(e){}room=null;$('#roomBox').hidden=true;$('#roomBtn').textContent='📱 폰 접속 열기';markHumans();cheerUI();measure();return}
@@ -355,11 +355,13 @@ function step(dt,talk){
  for(const r of race.racers){
   if(r.done){r.x+=r.v*dt;continue}
   let vdes;
-  if(r.human){if(now-r.lastTap>1600)r.rate*=Math.exp(-2.5*dt);vdes=Math.min(75,8+r.rate*6.5)}
+  if(r.human){if(now-r.lastTap>1600)r.rate*=Math.exp(-2.5*dt);vdes=r.rate>.3?Math.min(75,r.rate*7):0}
+  else if(room)vdes=0;
   else{r.wt-=dt;if(r.wt<=0){r.wt=.8+Math.random();r.wob=.85+Math.random()*.3}const cm=useCheer()&&r.b?(race.stun[r.b]>0?.55:1+race.en[r.b]*.05):1;vdes=r.vmax*r.wob*cm}
   r.v+=Math.max(-50*dt,Math.min(50*dt,vdes-r.v));r.x+=r.v*dt;
   if(r.x>=L){r.done=true;race.finish.push(r);r.rank=race.finish.length;if(r.rank===1){race.limit=12;if(talk)setTimeout(()=>say('⏱ 1등 도착! 12초 안에 들어와야 해요!',true),900)}
    if(talk){const li=document.createElement('li');li.innerHTML=`<b>${r.rank}</b>${esc(r.name)}`;$('#arr').appendChild(li);if(r.rank<=3){say(`🎉 ${r.rank}등 도착! ${r.name}`,true);beep(660+r.rank*-60,.25)}}}}
+ race.t=(race.t||0)+dt;if(room&&race.limit===undefined){if(race.t>=30&&!race.warn){race.warn=1;if(talk)say('⏱ 10초 남았어요! 더 빨리!',true)}if(race.t>=40)race.limit=0}
  if(race.limit!==undefined){race.limit-=dt;if(race.limit<=0){for(const r of race.racers.filter(r=>!r.done).sort((a,b)=>b.x-a.x)){r.done=true;race.finish.push(r);r.rank=race.finish.length;if(talk){const li=document.createElement('li');li.innerHTML=`<b>${r.rank}</b>${esc(r.name)}`;$('#arr').appendChild(li)}}if(talk)say('⏱ 시간 끝! 남은 썰매는 지금 위치 순서로 등수가 정해져요.',true)}}
  if(talk&&!race.finish.length){const lead=race.racers.filter(r=>!r.done).sort((a,b)=>b.x-a.x)[0];if(lead&&lead!==race.leader&&lead.x>80){race.leader=lead;say(lead.human?`🔥 선두 교체! ${lead.name} 연타 폭발!`:`선두 교체! ${lead.name}`)}}}
 function draw(){const W=view.W,H=view.H;if(!race)return;g.clearRect(0,0,W,H);
@@ -517,6 +519,7 @@ document.addEventListener('keydown',e=>{if(e.repeat||/INPUT|TEXTAREA|SELECT/.tes
  const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
  const loop=t=>{g.clearRect(0,0,W,H);g.fillStyle='rgba(255,255,255,.55)';for(const p of f){if(!still){p.y+=p.v;p.x+=Math.sin(t/1400+p.d)*.3;if(p.y>H){p.y=-4;p.x=Math.random()*W}}g.beginPath();g.arc(p.x,p.y,p.r,0,7);g.fill()}if(!still)requestAnimationFrame(loop)};requestAnimationFrame(loop)}
 
+{const h=decodeURIComponent(location.hash.slice(1));if(h.startsWith('SANTA1:')){try{const before=JSON.stringify(S.roster);const keep={R,last:S.last};fromCode(h);if(JSON.stringify(S.roster)===before){R=keep.R;S.last=keep.last;save()}}catch(e){}}}
 $('#mon').textContent=S.month;$('#cls').textContent=S.cls;measure();buildLanes();showPodium();cheerUI();if(!S.roster.length)$('#say').textContent='처음이신가요? 설정 탭에서 학생 명단이나 설정 코드를 넣으면 시작할 수 있어요.';
 if(R.phase==='race'){R.phase='ready';R.finish=[];save()}
 }
