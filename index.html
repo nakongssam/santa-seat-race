@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>산타 썰매 자리 레이스</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: 교실 TV에 띄우는 겨울 축제 — 신나지만 결과는 또렷하게
+   IDEA: 눈 덮인 썰매 경주로 + 교무실에서 출력하던 그 좌석배치도 종이
+   PICTURE: 34개 레인을 달리는 썰매, 이어서 흰 종이 위 좌석표
+   COLOUR and TYPE: 깊은 전나무 초록 바탕, 눈 흰색, 크랜베리 빨강, 금빛 강조 / Jua + Noto Sans KR
+   LAYOUT: 상단 탭, 레이스는 전폭 트랙, 좌석표는 가운데 종이 카드 */
+:root{color-scheme:dark;--bg:#0d3a2e;--bg2:#0a2e24;--ink:#f4f7f2;--mut:#b9d1c6;--red:#d7263d;--gold:#f2c14e;--snow:#eef4f0;--paper:#ffffff;--pink:#e06a8f;--blue:#4f8fe0;--pur:#8d7fd6;--grn:#3fae7a}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,sans-serif;overflow-x:clip;min-height:100vh}
+#snow{position:fixed;inset:0;pointer-events:none;z-index:0}
+.top,main{position:relative;z-index:1}
+.top{padding:22px max(4vw,14px) 0;max-width:1240px;margin:0 auto}
+h1{font:400 clamp(30px,5vw,48px)/1.05 Jua,sans-serif;margin:0;text-wrap:balance}
+h1 em{font-style:normal;color:var(--gold)}
+.sub{margin:6px 0 14px;color:var(--mut)}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid rgba(255,255,255,.15)}
+.tabs button{background:none;border:0;color:var(--mut);font:600 16px "Noto Sans KR",sans-serif;padding:12px 14px;min-height:44px;cursor:pointer;border-bottom:3px solid transparent}
+.tabs button.on{color:var(--ink);border-color:var(--gold)}
+main{max-width:1240px;margin:0 auto;padding:18px max(4vw,14px) 60px}
+.view{display:none}.view.on{display:block}
+button{font-family:inherit}
+.btn{background:rgba(255,255,255,.1);color:var(--ink);border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:10px 16px;min-height:44px;font-size:16px;font-weight:600;cursor:pointer}
+.btn:hover{background:rgba(255,255,255,.18)}
+.btn.go{background:var(--red);border-color:var(--red);color:#fff;font:400 22px Jua,sans-serif;padding:10px 28px}
+.btn.gold{background:var(--gold);border-color:var(--gold);color:#2a2005}
+.btn.warn{border-color:var(--gold);color:var(--gold)}
+.btn:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.ctrl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.say{min-height:1.6em;margin:12px 0;font:400 clamp(18px,2.4vw,24px)/1.3 Jua,sans-serif;color:var(--gold)}
+.track{position:relative;background:var(--snow);border-radius:16px;padding:8px 8px 8px 0;box-shadow:0 10px 30px rgba(0,0,0,.35)}
+.lane{display:grid;grid-template-columns:5.6em minmax(0,1fr) 2.6em;align-items:center;height:24px;gap:6px}
+.ln{color:#123;font-size:13px;font-weight:600;text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:6px}
+.ln small{color:#7a8b84;font-weight:400}
+.trk{position:relative;height:100%;border-bottom:1px dashed #cfdcd5;background:linear-gradient(90deg,transparent calc(100% - 8px),#222 calc(100% - 8px)) ,repeating-linear-gradient(0deg,#fff 0 6px,#222 6px 12px) right/8px 100% no-repeat}
+.sl{position:absolute;left:0;top:50%;width:42px;height:22px;margin-top:-11px;will-change:transform;transition:filter .2s}
+.sl.boost{filter:drop-shadow(-6px 0 0 rgba(242,193,78,.9)) drop-shadow(-12px 0 0 rgba(242,193,78,.45))}
+.sl.stuck{filter:grayscale(.7) opacity(.6)}
+.rk{font:400 16px Jua,sans-serif;color:var(--red);text-align:center}
+.lane.done .ln{color:#0d3a2e}
+.lane.me{background:rgba(242,193,78,.25)}
+.cd{position:absolute;inset:0;display:none;place-items:center;font:400 clamp(70px,14vw,150px)/1 Jua,sans-serif;color:var(--red);text-shadow:0 4px 0 #fff;pointer-events:none}
+.cd.on{display:grid}
+.podium{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0 10px}
+.pd{background:rgba(255,255,255,.08);border-radius:14px;padding:14px;text-align:center}
+.pd b{display:block;font:400 30px Jua,sans-serif;color:var(--gold)}
+.pd span{font:400 clamp(20px,3vw,28px) Jua,sans-serif}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 16px;padding:0;list-style:none}
+.chips li{background:rgba(255,255,255,.09);border-radius:999px;padding:4px 10px;font-size:14px;white-space:nowrap}
+.chips li b{color:var(--gold);margin-right:4px}
+.chips li.now{background:var(--gold);color:#2a2005}.chips li.now b{color:var(--red)}
+.chips li.fin{opacity:.55}
+/* 좌석 종이 */
+.paper{background:var(--paper);color:#222;border-radius:14px;padding:clamp(14px,3vw,30px);box-shadow:0 12px 34px rgba(0,0,0,.35);max-width:980px;margin:0 auto}
+.paper .ph{text-align:center;margin-bottom:14px}
+.paper .ph small{color:#666;font-size:13px}
+.paper .ph h2{font:800 clamp(20px,3vw,28px)/1.2 "Noto Sans KR",sans-serif;margin:2px 0 0}
+.map{display:grid;grid-template-columns:1fr 1fr .3fr 1fr 1fr .3fr 1fr 1fr .3fr 1fr 1fr;gap:6px}
+.seat{border:2px solid var(--c);border-radius:9px;min-height:54px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:4px 2px;background:#fff;color:#222;font:inherit;line-height:1.15;text-align:center}
+.seat .no{font-size:11px;color:var(--c)}
+.seat .nm{font-size:clamp(13px,1.9vw,17px);font-weight:600;word-break:keep-all}
+.seat.b1{--c:var(--pink)}.seat.b2{--c:var(--blue)}.seat.b3{--c:var(--pur)}.seat.b4{--c:var(--grn)}
+button.seat{cursor:pointer}
+.seat.ok{background:#fff8e1;box-shadow:0 0 0 3px var(--gold);animation:pulse 1.4s ease-in-out infinite}
+.seat.no-go{background:repeating-linear-gradient(45deg,#f3f3f3 0 6px,#e6e6e6 6px 12px);color:#999}
+.seat.fix{background:#f4f1ff}
+.seat.fix .no::after{content:" 고정";color:#555}
+.seat.new{background:#fff3c4}
+.seat.sel{box-shadow:0 0 0 3px var(--red)}
+.seat.empty .nm{color:#bbb;font-weight:400}
+@keyframes pulse{50%{box-shadow:0 0 0 6px rgba(242,193,78,.45)}}
+.blab{text-align:center;font-weight:800;font-size:14px}
+.blab.b1{color:var(--pink)}.blab.b2{color:var(--blue)}.blab.b3{color:var(--pur)}.blab.b4{color:var(--grn)}
+.desk{margin:12px auto;width:34%;min-width:120px;border:2px solid #e9c46a;border-radius:9px;text-align:center;font-weight:800;padding:8px;color:#8a6d1d}
+.note{text-align:center;color:#888;font-size:13px;margin:6px 0 0}
+.turn{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin:0 0 6px}
+.turn strong{font:400 clamp(30px,5vw,46px)/1.05 Jua,sans-serif;color:var(--gold)}
+.turn span{color:var(--mut)}
+.hint{min-height:1.5em;color:var(--mut);margin:4px 0 12px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:12px 0}
+.empty-msg{padding:40px 0;text-align:center;color:var(--mut)}
+/* 설정 */
+.set{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:18px}
+.card{background:rgba(255,255,255,.07);border-radius:14px;padding:16px}
+.card h3{font:400 22px Jua,sans-serif;margin:0 0 8px}
+.card p{margin:4px 0 10px;color:var(--mut);font-size:15px}
+.wide{grid-column:1/-1}
+textarea,select,input{font:16px "Noto Sans KR",sans-serif;border-radius:10px;border:1px solid rgba(255,255,255,.3);background:#0a2e24;color:var(--ink);padding:8px 10px;min-height:44px}
+textarea{width:100%;min-height:220px}
+label.tg{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+label.tg input{width:22px;height:22px;min-height:0}
+.pairs{list-style:none;padding:0;margin:8px 0 0}
+.pairs li{display:flex;justify-content:space-between;align-items:center;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.1)}
+.x{background:none;border:0;color:var(--gold);font-size:15px;min-height:40px;padding:0 10px;cursor:pointer}
+.cheer{position:sticky;bottom:0;z-index:3;margin-top:12px;padding:10px;background:rgba(10,46,36,.94);border-radius:16px 16px 0 0;box-shadow:0 -6px 20px rgba(0,0,0,.3)}
+.cheer[hidden]{display:none}
+.cheer p{margin:0 0 8px;color:var(--mut);font-size:14px;text-align:center}
+.cbs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.cb{position:relative;overflow:hidden;border:3px solid var(--c);background:rgba(255,255,255,.06);color:#fff;border-radius:14px;min-height:96px;padding:8px 0;font:400 clamp(18px,2.6vw,26px)/1.1 Jua,sans-serif;cursor:pointer;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.cb i{position:absolute;left:0;bottom:0;height:100%;width:0;background:var(--c);opacity:.4;transition:width .1s}
+.bar{position:relative;display:block;height:16px;margin:8px 10px 0;border-radius:8px;background:rgba(255,255,255,.18);overflow:hidden}
+.bar em{position:absolute;left:38%;width:24%;top:0;bottom:0;background:rgba(242,193,78,.55)}
+.bar em::after{content:'';position:absolute;left:38%;width:24%;top:0;bottom:0;background:var(--gold)}
+.bar u{position:absolute;top:-2px;bottom:-2px;width:6px;margin-left:-3px;left:50%;background:#fff;border-radius:3px;box-shadow:0 0 0 2px rgba(0,0,0,.35)}
+.fb{position:relative;display:block;min-height:1.3em;font:400 18px/1.3 Jua,sans-serif;margin-top:4px}
+.fb.pf{color:var(--gold)}.fb.gd{color:#bff3d8}.fb.ms{color:#ff9aa8}
+.cb.stun{filter:grayscale(.8)}
+.cb span{position:relative}
+.cb small{position:relative;display:block;font:600 13px "Noto Sans KR",sans-serif;opacity:.85;margin-top:4px}
+.cb.hot{animation:shake .25s linear infinite}
+.cb.c1{--c:var(--pink)}.cb.c2{--c:var(--blue)}.cb.c3{--c:var(--pur)}.cb.c4{--c:var(--grn)}
+@keyframes shake{25%{transform:translateX(-2px)}75%{transform:translateX(2px)}}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px;vertical-align:1px}
+.d1{background:var(--pink)}.d2{background:var(--blue)}.d3{background:var(--pur)}.d4{background:var(--grn)}
+@media(prefers-reduced-motion:reduce){.cb.hot{animation:none}}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--gold);color:#2a2005;padding:10px 18px;border-radius:999px;font-weight:600;z-index:9;display:none}
+.toast.on{display:block}
+@media(max-width:700px){.set{grid-template-columns:minmax(0,1fr)}.map{gap:3px}.seat{min-height:46px;border-radius:7px}.seat .no{font-size:10px}.lane{grid-template-columns:4.6em minmax(0,1fr) 2.2em;height:22px}.sl{width:34px;height:18px;margin-top:-9px}.podium{gap:6px}}
+@media(prefers-reduced-motion:reduce){.seat.ok{animation:none}}
+</style>
+</head>
+<body>
+<canvas id="snow"></canvas>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="sl" viewBox="0 0 64 34">
+  <path d="M3 29 H50 q9 0 11 -8" stroke="#b08a2e" stroke-width="3" fill="none" stroke-linecap="round"/>
+  <path d="M14 29 v-6 M40 29 v-6" stroke="#b08a2e" stroke-width="2.5"/>
+  <path d="M5 11 h42 q9 0 9 8 v5 H13 q-8 0 -8 -7z" fill="currentColor"/>
+  <path d="M8 14 h38" stroke="rgba(255,255,255,.5)" stroke-width="2"/>
+  <rect x="17" y="2" width="13" height="10" rx="1.5" fill="#f2c14e"/>
+  <rect x="22.3" y="2" width="2.6" height="10" fill="#d7263d"/>
+  <rect x="31" y="5" width="9" height="7" rx="1.2" fill="#fff"/>
+  <rect x="34.6" y="5" width="2" height="7" fill="#3fae7a"/>
+ </symbol>
+</svg>
+<header class="top">
+ <h1>산타 썰매 <em>자리 레이스</em></h1>
+ <p class="sub"><span id="cls">우리 반</span> · <span id="mon">12</span>월 자리 바꾸기 — 도착한 순서대로 자리를 골라요</p>
+ <nav class="tabs" id="tabs">
+  <button data-v="race" class="on">1. 레이스</button>
+  <button data-v="pick">2. 자리 고르기</button>
+  <button data-v="done">3. 배치표</button>
+  <button data-v="set">설정</button>
+ </nav>
+</header>
+<main>
+ <section id="v-race" class="view on">
+  <div class="ctrl">
+   <button class="btn go" data-act="start" id="startBtn">출발!</button>
+   <button class="btn" data-act="speed" id="spd">속도 1배</button>
+   <button class="btn" data-act="skip" id="skipBtn">결과 바로 보기</button>
+   <button class="btn" data-act="sound" id="snd">소리 켬</button>
+  </div>
+  <p id="say" class="say" aria-live="polite">준비되면 ‘출발!’을 눌러요. 별 부스터를 받으면 빨라지고, 눈더미에 빠지면 느려져요.</p>
+  <div class="track"><div id="lanes"></div><div id="cd" class="cd"></div></div>
+  <div class="cheer" id="cheer">
+   <p>분단 응원전 — 하얀 막대가 금색 칸에 들어올 때 딱 맞춰 누르세요! PERFECT면 크게 빨라지고, 빗나가면 우리 분단 썰매가 잠깐 미끄러져요. 막 연타하면 손해!</p>
+   <div class="cbs">
+    <button class="cb c4" data-cheer="4" type="button"><i></i><span>4분단 · 키 4</span><b class="bar"><em></em><u></u></b><small class="fb"></small></button>
+    <button class="cb c3" data-cheer="3" type="button"><i></i><span>3분단 · 키 3</span><b class="bar"><em></em><u></u></b><small class="fb"></small></button>
+    <button class="cb c2" data-cheer="2" type="button"><i></i><span>2분단 · 키 2</span><b class="bar"><em></em><u></u></b><small class="fb"></small></button>
+    <button class="cb c1" data-cheer="1" type="button"><i></i><span>1분단 · 키 1</span><b class="bar"><em></em><u></u></b><small class="fb"></small></button>
+   </div>
+  </div>
+  <div id="podium"></div>
+ </section>
+ <section id="v-pick" class="view"></section>
+ <section id="v-done" class="view"></section>
+ <section id="v-set" class="view"></section>
+</main>
+<div class="toast" id="toast"></div>
+<script>
+{
+const KEY='santa-seat-1-7-v1';
+const ROSTER_TXT='';
+const NOV={};
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const shuffle=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+const parseRoster=t=>t.split(/\n/).map(l=>l.trim()).filter(Boolean).map((l,i)=>{const m=l.match(/^(\d+)\s+(.+)$/);return m?{id:m[1],name:m[2].trim()}:{id:'s'+(i+1),name:l}});
+
+const SEATS=[];
+for(const b of [1,2,3,4]){const rows=b===2?5:4;for(let r=0;r<rows;r++)for(const s of ['L','R'])SEATS.push({id:`${b}-${r}-${s}`,b,r,s})}
+const SEAT=Object.fromEntries(SEATS.map(x=>[x.id,x]));
+const partnerOf=id=>{const x=SEAT[id];return `${x.b}-${x.r}-${x.s==='L'?'R':'L'}`};
+const seatName=id=>{const x=SEAT[id];return `${x.b}분단 앞에서 ${x.r+1}번째 줄`};
+const COL={4:1,3:4,2:7,1:10};
+
+let S={roster:parseRoster(ROSTER_TXT),cls:'우리 반',month:'12',last:{...NOV},fixed:{},sep:[],avoidPartner:true,avoidSeat:true,cheerOn:true};
+let R={phase:'ready',finish:[],assign:{},queue:null,i:0,hist:[]};
+try{const d=JSON.parse(localStorage.getItem(KEY)||'null');if(d){S={...S,...d.S};R={...R,...d.R}}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify({S,R}))}catch(e){}};
+const NM=()=>Object.fromEntries(S.roster.map(s=>[s.id,s.name]));
+let stuView=false,soundOn=true,speed=1,selSeat=null,armed=null;
+
+function toast(t){const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(e._t);e._t=setTimeout(()=>e.classList.remove('on'),2200)}
+let AC;function beep(f=660,d=.12){if(!soundOn)return;try{AC=AC||new(window.AudioContext||window.webkitAudioContext)();const o=AC.createOscillator(),g=AC.createGain();o.type='triangle';o.frequency.value=f;g.gain.setValueAtTime(.12,AC.currentTime);g.gain.exponentialRampToValueAtTime(.001,AC.currentTime+d);o.connect(g).connect(AC.destination);o.start();o.stop(AC.currentTime+d)}catch(e){}}
+
+/* ---------- 조건 ---------- */
+function ctx(){const ids=new Set(S.roster.map(s=>s.id));const lastSeat={},lastPartner={};
+ for(const id in S.last){const a=S.last[id];if(!ids.has(a))continue;lastSeat[a]=id;const b=S.last[partnerOf(id)];if(b)lastPartner[a]=b}
+ return{lastSeat,lastPartner,sep:new Set(S.sep.map(([a,b])=>a<b?a+'|'+b:b+'|'+a))}}
+function conflict(sid,seat,a,C){
+ if(S.avoidSeat&&C.lastSeat[sid]===seat)return'지난달과 같은 자리';
+ const o=a[partnerOf(seat)];if(o){if(S.avoidPartner&&C.lastPartner[sid]===o)return'지난달 짝과 다시 짝';const k=sid<o?sid+'|'+o:o+'|'+sid;if(C.sep.has(k))return'분리 조건'}
+ return''}
+function solve(assign,rem,C,strict=true){let n=0;const a={...assign};const order=shuffle([...rem]);
+ const rec=i=>{if(i===order.length)return true;if(++n>30000)return false;const sid=order[i];
+  for(const id of shuffle(SEATS.map(s=>s.id).filter(f=>!a[f]))){if(strict&&conflict(sid,id,a,C))continue;a[id]=sid;if(rec(i+1))return true;delete a[id]}return false};
+ return rec(0)?a:null}
+
+/* ---------- 좌석표 ---------- */
+function mapHTML(assign,cell){const nm=NM();let h='';
+ for(const x of SEATS){let c=COL[x.b]+(x.s==='R'?1:0),row=5-x.r;if(stuView){c=12-c;row=x.r+2}
+  const sid=assign[x.id];const o=cell?cell(x,sid):{};const tag=o.click?'button':'div';
+  h+=`<${tag} class="seat b${x.b} ${o.cls||''} ${sid?'':'empty'}" style="grid-column:${c};grid-row:${row}" ${o.click?`data-seat="${x.id}" type="button"`:''} aria-label="${esc(seatName(x.id))}">
+  <span class="no">${sid?esc(sid):''}</span><span class="nm">${sid?esc(nm[sid]||'?'):(o.empty||'빈자리')}</span></${tag}>`}
+ for(const b of [1,2,3,4]){const c=stuView?11-COL[b]:COL[b];h+=`<div class="blab b${b}" style="grid-column:${c}/span 2;grid-row:${stuView?1:6}">${b}분단</div>`}
+ const desk='<div class="desk">교 탁</div>';
+ return (stuView?desk:'')+`<div class="map">${h}</div>`+(stuView?'':desk)+`<p class="note">※ ${stuView?'학생 자리에서 교탁을 바라보는 시점 (위 = 교탁 쪽)':'교탁에서 뒤를 바라보는 시점 (위 = 뒤쪽, 아래 = 교탁 쪽)'}</p>`}
+
+/* ---------- 레이스 ---------- */
+let race=null;
+const hue=i=>`hsl(${(i*47)%360} 70% 45%)`;
+const bundanOf=()=>{const m={};for(const id in S.last)m[S.last[id]]=SEAT[id]?SEAT[id].b:0;return m};
+const CMAX=12,PER={1:1.15,2:1.3,3:1.05,4:1.22},PH={1:0,2:1.7,3:3.1,4:4.4};
+const curX=(b,t)=>.5+.5*Math.sin(t/1000*2*Math.PI/PER[b]+PH[b]);
+function cheerUI(){const el=$('#cheer');el.hidden=!S.cheerOn;const on=race&&race.running&&!race.cd;el.style.opacity=on?1:.6;const t=performance.now();
+ for(const b of [1,2,3,4]){const e=document.querySelector(`.cb[data-cheer="${b}"]`);const v=on?race.en[b]:0;e.querySelector('i').style.width=(v/CMAX*100)+'%';e.classList.toggle('hot',v>CMAX*.8);e.classList.toggle('stun',on&&race.stun[b]>0);
+  e.querySelector('u').style.left=(on?curX(b,t)*100:50)+'%';if(!on&&!race)e.querySelector('.fb').textContent=''}}
+function fbk(b,txt,c){const f=document.querySelector(`.cb[data-cheer="${b}"] .fb`);f.textContent=txt;f.className='fb '+c;clearTimeout(f._t);f._t=setTimeout(()=>{f.textContent='';f.className='fb'},700)}
+function cheer(b){if(!S.cheerOn||!race||!race.running||race.cd)return;const now=performance.now();if(now-(race.cool[b]||0)<180)return;race.cool[b]=now;
+ const d=Math.abs(curX(b,now)-.5);const st=race.st[b];st.n++;
+ if(d<=.03){race.en[b]=Math.min(CMAX,race.en[b]+4);st.pf++;st.combo++;fbk(b,'PERFECT!','pf');beep(1180,.08)}
+ else if(d<=.12){race.en[b]=Math.min(CMAX,race.en[b]+2);st.gd++;st.combo++;fbk(b,'GOOD','gd');beep(880,.06)}
+ else{race.en[b]=Math.max(0,race.en[b]-3);race.stun[b]=.5;st.combo=0;fbk(b,'MISS','ms');beep(200,.12)}
+ st.best=Math.max(st.best,st.combo);
+ if(st.combo>0&&st.combo%5===0)say(`🔥 ${b}분단 ${st.combo}콤보! 썰매들이 날아갑니다!`,true);
+ else if(race.en[b]>=CMAX&&!race.hot[b]){race.hot[b]=1;say(`📣 ${b}분단 응원 게이지 MAX!`,true)}
+ cheerUI()}
+function buildLanes(){const fx=new Set(Object.values(S.fixed));
+ const bm=bundanOf();$('#lanes').innerHTML=S.roster.map((s,i)=>`<div class="lane" data-i="${i}"><span class="ln">${S.cheerOn&&bm[s.id]?`<i class="dot d${bm[s.id]}"></i>`:''}${esc(s.name)}${fx.has(s.id)?' <small>고정</small>':''}</span><div class="trk"><svg class="sl" style="color:${hue(i)}"><use href="#sl"/></svg></div><b class="rk"></b></div>`).join('')}
+function measure(){if(!race)return;const t=document.querySelector('.trk'),sl=document.querySelector('.sl');if(t&&sl)race.w=t.clientWidth-sl.getBoundingClientRect().width-10}
+function say(t,force){if(!race)return $('#say').textContent=t;const now=performance.now();if(!force&&now-race.msgT<900)return;race.msgT=now;$('#say').textContent=t}
+function startRace(){
+ if(race&&race.running)return;
+ if(R.queue&&R.phase!=='ready'&&armed!=='start'){armed='start';$('#startBtn').textContent='다시 할까요? 한 번 더';say('자리 고르기 결과가 지워져요. 다시 하려면 한 번 더 눌러요.',true);return}
+ armed=null;$('#startBtn').textContent='출발!';
+ if(!S.roster.length){say('설정 탭에서 학생 명단(또는 설정 코드)을 먼저 넣어 주세요.',true);return}
+ if(S.roster.length>SEATS.length){say(`학생 ${S.roster.length}명 > 좌석 ${SEATS.length}개예요. 설정에서 명단을 확인해 주세요.`,true);return}
+ R={phase:'race',finish:[],assign:{},queue:null,i:0,hist:[]};save();
+ buildLanes();$('#podium').innerHTML='';
+ const lanes=[...document.querySelectorAll('.lane')];
+ const bm=bundanOf();race={running:true,cd:true,en:{1:0,2:0,3:0,4:0},stun:{1:0,2:0,3:0,4:0},cool:{},st:Object.fromEntries([1,2,3,4].map(b=>[b,{n:0,pf:0,gd:0,combo:0,best:0}])),hot:{},msgT:0,leader:null,racers:S.roster.map((s,i)=>({sid:s.id,name:s.name,b:bm[s.id]||0,pos:0,v:(1/22)*(.94+Math.random()*.12),fx:0,fxT:0,done:false,el:lanes[i],sl:lanes[i].querySelector('.sl')})),finish:[]};
+ measure();$('#startBtn').disabled=true;
+ const cd=$('#cd');let n=3;cd.classList.add('on');cd.textContent=n;beep(520);
+ const iv=setInterval(()=>{n--;if(n>0){cd.textContent=n;beep(520)}else{clearInterval(iv);cd.textContent='출발!';beep(880,.3);race.cd=false;cheerUI();setTimeout(()=>cd.classList.remove('on'),600);say('출발! 산타 썰매들이 달려 나갑니다!',true);race.last=performance.now();requestAnimationFrame(tick)}},800)}
+function step(dt,talk){
+ for(const b of [1,2,3,4]){race.en[b]=Math.max(0,race.en[b]-dt*1.6);race.stun[b]=Math.max(0,race.stun[b]-dt);if(race.en[b]<CMAX*.5)race.hot[b]=0}
+ for(const r of race.racers){if(r.done)continue;
+  if(r.fxT>0){r.fxT-=dt;if(r.fxT<=0)r.fx=0}
+  else if(Math.random()<dt*.22){r.fx=Math.random()<.55?1:-1;r.fxT=r.fx>0?1.1:.9;
+   if(talk)say(r.fx>0?`⭐ ${r.name} 썰매, 별 부스터!`:`❄️ ${r.name} 썰매가 눈더미에 빠졌어요!`)}
+  const cb=S.cheerOn&&r.b?(race.stun[r.b]>0?.55:1+race.en[r.b]*.05):1;const m=(r.fx>0?1.9:r.fx<0?.3:1)*cb;r.pos+=r.v*m*(.85+Math.random()*.3)*dt;
+  if(r.pos>=1){r.pos=1;r.done=true;r.fx=0;race.finish.push(r);r.rank=race.finish.length;
+   if(talk&&r.rank<=3){say(`🎉 ${r.rank}등 도착! ${r.name}`,true);beep(660+r.rank*-60,.25)}}}
+ if(talk){const lead=race.racers.filter(r=>!r.done).sort((a,b)=>b.pos-a.pos)[0];
+  if(lead&&race.finish.length===0&&lead!==race.leader&&lead.pos>.15){race.leader=lead;say(`선두는 ${lead.name}!`)}}}
+function draw(){for(const r of race.racers){r.sl.style.transform=`translateX(${r.pos*race.w}px)`;r.sl.classList.toggle('boost',r.fx>0);r.sl.classList.toggle('stuck',r.fx<0);
+ if(r.done&&!r.shown){r.shown=1;r.el.classList.add('done');r.el.querySelector('.rk').textContent=r.rank}}}
+function tick(now){if(!race.running)return;const dt=Math.min(.05,(now-race.last)/1000)*speed;race.last=now;step(dt,true);draw();if(S.cheerOn)cheerUI();
+ if(race.finish.length<race.racers.length)requestAnimationFrame(tick);else endRace()}
+function skipRace(){if(!race||!race.running){say('먼저 출발을 눌러 주세요.',true);return}
+ while(race.finish.length<race.racers.length)step(.05,false);draw();endRace()}
+function endRace(){race.running=false;cheerUI();$('#startBtn').disabled=false;
+ R.finish=race.finish.map(r=>r.sid);R.cheer=S.cheerOn?race.st:null;R.phase='raced';save();say('모든 썰매 도착! 이제 1등부터 자리를 골라요.',true);beep(990,.4);showPodium()}
+function cheerStats(){const c=R.cheer;if(!c)return'';const bm=bundanOf();const avg={};
+ for(const b of [1,2,3,4]){const rk=R.finish.map((s,i)=>bm[s]===b?i+1:0).filter(Boolean);avg[b]=rk.length?rk.reduce((x,y)=>x+y,0)/rk.length:99}
+ const win=[1,2,3,4].sort((x,y)=>avg[x]-avg[y])[0];
+ return `<p class="hint">🏆 분단 대항전 우승: <b style="color:var(--gold)">${win}분단</b> (평균 ${avg[win].toFixed(1)}등) · `+[4,3,2,1].map(b=>`${b}분단 PERFECT ${c[b].pf} · 최고 ${c[b].best}콤보`).join(' / ')+`</p>`}
+function showPodium(){if(!R.finish.length){$('#podium').innerHTML='';return}const nm=NM();
+ $('#podium').innerHTML=`<div class="podium">${R.finish.slice(0,3).map((s,i)=>`<div class="pd"><b>${i+1}등</b><span>${esc(nm[s]||'')}</span></div>`).join('')}</div>
+ ${cheerStats()}<ol class="chips">${R.finish.map((s,i)=>`<li><b>${i+1}</b>${esc(nm[s]||'')}</li>`).join('')}</ol>
+ <button class="btn gold" data-act="toPick">자리 고르기 시작 →</button>`}
+
+/* ---------- 자리 고르기 ---------- */
+let cand={};
+function initPick(){const ids=new Set(S.roster.map(s=>s.id));R.assign={};
+ for(const k in S.fixed)if(ids.has(S.fixed[k]))R.assign[k]=S.fixed[k];
+ const fx=new Set(Object.values(R.assign));R.queue=R.finish.filter(s=>!fx.has(s));R.i=0;R.hist=[];R.phase='pick';save()}
+function renderPick(){const v=$('#v-pick');
+ if(!R.finish.length){v.innerHTML='<p class="empty-msg">먼저 레이스를 해 주세요.</p>';return}
+ if(!R.queue)initPick();
+ const nm=NM(),C=ctx(),cur=R.queue[R.i];cand={};let any=false;
+ if(cur){const rest=R.queue.slice(R.i+1);
+  for(const s of SEATS){if(R.assign[s.id])continue;const why=conflict(cur,s.id,R.assign,C);
+   if(why){cand[s.id]={why};continue}
+   if(!solve({...R.assign,[s.id]:cur},rest,C)){cand[s.id]={why:'여기 앉으면 남은 친구들 조건이 막혀요'};continue}
+   cand[s.id]={ok:1};any=true}
+  if(!any)for(const id in cand)cand[id]={ok:1,soft:1}}
+ const rank=cur?R.finish.indexOf(cur)+1:0;
+ v.innerHTML=(cur?`<div class="turn"><strong>${esc(nm[cur])}</strong><span>레이스 ${rank}등 · ${R.i+1} / ${R.queue.length}번째 선택</span></div>
+ <p class="hint" id="hint">${any?'금빛으로 빛나는 자리 중에서 골라요. 빗금 자리를 누르면 이유가 보여요.':'조건을 모두 지키는 자리가 없어서, 남은 자리 아무 곳이나 고를 수 있어요.'}</p>`
+ :`<div class="turn"><strong>모두 골랐어요!</strong></div><p class="hint">배치표 탭에서 결과를 확인하세요.</p>`)+
+ `<div class="row"><button class="btn" data-act="undo" ${R.hist.length?'':'disabled'}>되돌리기</button>
+ <button class="btn" data-act="rand1" ${cur?'':'disabled'}>이 학생 랜덤 배정</button>
+ <button class="btn warn" data-act="autoRest" ${cur?'':'disabled'}>남은 학생 모두 자동 배정</button>
+ <button class="btn" data-act="flip">${stuView?'교사 시점으로':'학생 시점으로'}</button>
+ ${cur?'':'<button class="btn gold" data-act="toDone">배치표 보기 →</button>'}</div>
+ <div class="paper">${mapHTML(R.assign,(x,sid)=>{if(sid)return{cls:(Object.values(S.fixed).includes(sid)&&S.fixed[x.id]===sid?'fix':'')+(R.hist[R.hist.length-1]===x.id?' new':'')};const c=cand[x.id];if(!c)return{};return c.ok?{cls:'ok',click:1,empty:'여기!'}:{cls:'no-go',click:1}})}</div>
+ <ol class="chips">${R.queue.map((s,i)=>`<li class="${i===R.i?'now':i<R.i?'fin':''}"><b>${R.finish.indexOf(s)+1}</b>${esc(nm[s])}</li>`).join('')}</ol>`}
+function place(id){const cur=R.queue[R.i];if(!cur||R.assign[id])return;const c=cand[id];
+ if(!c||!c.ok){const h=$('#hint');if(h)h.textContent=`${seatName(id)}: ${c?c.why:'고를 수 없는 자리'}`;beep(220,.15);return}
+ R.assign[id]=cur;R.hist.push(id);R.i++;beep(780,.12);if(R.i>=R.queue.length){R.phase='done';beep(990,.4)}save();renderPick()}
+function undo(){const id=R.hist.pop();if(!id)return;delete R.assign[id];R.i--;R.phase='pick';save();renderPick()}
+function rand1(){const ok=Object.keys(cand).filter(k=>cand[k].ok);if(ok.length)place(ok[Math.floor(Math.random()*ok.length)])}
+function autoRest(){const C=ctx(),rest=R.queue.slice(R.i);const a=solve(R.assign,rest,C,true)||solve(R.assign,rest,C,false);if(!a)return toast('자동 배정에 실패했어요');
+ const inv=Object.fromEntries(Object.entries(a).map(([k,v])=>[v,k]));for(const s of rest){R.hist.push(inv[s]);R.assign[inv[s]]=s}R.i=R.queue.length;R.phase='done';save();renderPick();toast('남은 학생을 조건에 맞게 배정했어요')}
+
+/* ---------- 배치표 ---------- */
+function renderDone(){const v=$('#v-done');const filled=Object.keys(R.assign).length;
+ if(!filled){v.innerHTML='<p class="empty-msg">아직 배정된 자리가 없어요.</p>';return}
+ const C=ctx(),warn=[];const nm=NM();
+ for(const id in R.assign){const s=R.assign[id];const w=conflict(s,id,{...R.assign},C);if(w&&SEAT[id].s==='L')warn.push(`${nm[s]}: ${w}`)}
+ v.innerHTML=`<div class="row"><button class="btn" data-act="flip">${stuView?'교사 시점으로':'학생 시점으로'}</button><button class="btn" data-act="copy">표로 복사 (한글·엑셀 붙여넣기)</button><button class="btn warn" data-act="saveLast" id="saveLast">이 배치를 ‘지난 배치’로 저장</button></div>
+ ${R.phase!=='done'?`<p class="hint">아직 ${R.queue?R.queue.length-R.i:0}명이 자리를 고르는 중이에요.</p>`:''}
+ ${warn.length?`<p class="hint">확인 필요: ${esc(warn.join(', '))}</p>`:''}
+ <div class="paper"><div class="ph"><small>2026학년도 ${esc(S.month)}월</small><h2>${esc(S.cls)} 좌석배치도</h2></div>${mapHTML(R.assign)}</div>
+ <p class="hint" style="text-align:center">화면을 캡처해서 공유하거나, ‘표로 복사’ 후 한글·엑셀에 붙여넣으세요.</p>`}
+function tsv(){const nm=NM();const rows=[];const order=stuView?[1,2,3,4]:[4,3,2,1];
+ const rs=stuView?[0,1,2,3,4]:[4,3,2,1,0];
+ for(const r of rs){const line=[];for(const b of order){const sides=stuView?['R','L']:['L','R'];for(const s of sides){const sid=R.assign[`${b}-${r}-${s}`];line.push(SEAT[`${b}-${r}-${s}`]?(sid?`${sid} ${nm[sid]}`:''):'')}line.push('')}rows.push(line.join('\t'))}
+ const lab=order.map(b=>`${b}분단\t\t`).join('');return stuView?['교탁',lab,...rows].join('\n'):[...rows,lab,'교탁'].join('\n')}
+
+/* ---------- 설정 ---------- */
+function renderSet(){const nm=NM();const opts=(sel)=>`<option value="">선택</option>`+S.roster.map(s=>`<option value="${esc(s.id)}" ${s.id===sel?'selected':''}>${esc(s.id)} ${esc(s.name)}</option>`).join('');
+ $('#v-set').innerHTML=`<div class="set">
+ <div class="card"><h3>기본</h3>
+  <label class="tg">학급 이름 <input id="clsIn" value="${esc(S.cls)}" style="width:9em"></label>
+  <label class="tg">제목의 월 <input id="month" value="${esc(S.month)}" style="width:5em" inputmode="numeric"> 월</label>
+  <label class="tg"><input type="checkbox" id="avP" ${S.avoidPartner?'checked':''}> 지난달 짝과 다시 짝 안 되게</label>
+  <label class="tg"><input type="checkbox" id="avS" ${S.avoidSeat?'checked':''}> 지난달과 같은 자리 안 되게</label>
+  <label class="tg"><input type="checkbox" id="chO" ${S.cheerOn?'checked':''}> 분단 응원전 켜기 (분단은 ‘지난 배치’ 기준)</label>
+  <p>좌석 ${SEATS.length}개 · 학생 ${S.roster.length}명</p></div>
+ <div class="card"><h3>분리할 학생</h3><p>짝이 되면 안 되는 두 학생을 정해요. (학생들 화면에는 이유가 ‘분리 조건’으로만 보여요)</p>
+  <div class="row"><select id="sa">${opts()}</select><select id="sb">${opts()}</select><button class="btn" data-act="addSep">추가</button></div>
+  <ul class="pairs">${S.sep.map(([a,b],i)=>`<li>${esc(nm[a]||a)} ↔ ${esc(nm[b]||b)}<button class="x" data-act="delSep" data-i="${i}">삭제</button></li>`).join('')||'<li>없음</li>'}</ul></div>
+ <div class="card wide"><h3>고정석</h3><p>시력·건강 등으로 자리를 정해 둘 학생이 있으면 좌석을 누르고 학생을 고르세요. 고정석 학생은 레이스는 같이 하고, 고르기 순서에서는 빠져요.</p>
+  <div class="paper">${mapHTML(S.fixed,(x)=>({click:1,cls:(x.id===selSeat?'sel ':'')+(S.fixed[x.id]?'fix':''),empty:'—'}))}</div>
+  ${selSeat?`<div class="row"><b>${esc(seatName(selSeat))}</b><select id="fxSel">${opts(S.fixed[selSeat])}</select><button class="btn" data-act="setFix">고정</button><button class="btn" data-act="clrFix">해제</button></div>`:''}</div>
+ <div class="card wide"><h3>지난 배치</h3><p>‘지난달 짝·같은 자리’ 판단에 쓰여요. 지금은 ${Object.keys(S.last).length?'저장된 배치가 있어요':'비어 있어요'}.</p>
+  <div class="paper">${mapHTML(S.last)}</div><div class="row"><button class="btn" data-act="resetLast">지난 배치 비우기</button></div></div>
+ <div class="card wide"><h3>설정 코드</h3><p>명단·지난 배치·고정석·분리 조건을 코드 한 줄로 옮겨요. 다른 컴퓨터에서 쓸 때 여기에 붙여넣고 ‘불러오기’를 누르세요. 코드에는 학생 이름이 들어 있으니 학생들에게 공유하지 마세요.</p>
+  <textarea id="codeIn" style="min-height:90px" placeholder="SANTA1:로 시작하는 코드를 붙여넣기"></textarea>
+  <div class="row"><button class="btn gold" data-act="importCode">불러오기</button><button class="btn" data-act="exportCode">현재 설정을 코드로 복사</button></div></div>
+ <div class="card wide"><h3>학생 명단</h3><p>한 줄에 ‘학번 이름’. 전입·전출이 있으면 고친 뒤 적용하세요.</p>
+  <textarea id="roster">${esc(S.roster.map(s=>s.id+' '+s.name).join('\n'))}</textarea>
+  <div class="row"><button class="btn" data-act="applyRoster">명단 적용</button><button class="btn" data-act="resetAll" id="resetAll">전체 초기화</button></div></div></div>`}
+
+/* ---------- 이벤트 ---------- */
+function show(v){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));document.querySelectorAll('.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+ if(v==='pick')renderPick();if(v==='done')renderDone();if(v==='set')renderSet();if(v==='race')measure();window.scrollTo({top:0})}
+const cur=()=>document.querySelector('#tabs .on').dataset.v;
+document.addEventListener('change',e=>{const t=e.target;
+ if(t.id==='clsIn'){S.cls=t.value.trim()||'우리 반';$('#cls').textContent=S.cls;save()}
+ if(t.id==='month'){S.month=t.value.trim()||'12';$('#mon').textContent=S.month;save()}
+ if(t.id==='chO'){S.cheerOn=t.checked;save();buildLanes();cheerUI()}
+ if(t.id==='avP'){S.avoidPartner=t.checked;save()}if(t.id==='avS'){S.avoidSeat=t.checked;save()}});
+document.addEventListener('click',e=>{const tb=e.target.closest('#tabs button');if(tb)return show(tb.dataset.v);
+ const st=e.target.closest('[data-seat]');if(st){const id=st.dataset.seat;if(cur()==='pick')place(id);else if(cur()==='set'){selSeat=id;renderSet()}return}
+ const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act;
+ if(a!=='start'&&armed==='start'){armed=null;$('#startBtn').textContent='출발!'}
+ if(a==='start')startRace();
+ if(a==='speed'){speed=speed===1?2:speed===2?4:1;b.textContent=`속도 ${speed}배`}
+ if(a==='skip')skipRace();
+ if(a==='sound'){soundOn=!soundOn;b.textContent=soundOn?'소리 켬':'소리 끔'}
+ if(a==='toPick'){initPick();show('pick')}
+ if(a==='undo')undo();if(a==='rand1')rand1();if(a==='autoRest')autoRest();
+ if(a==='flip'){stuView=!stuView;cur()==='pick'?renderPick():renderDone()}
+ if(a==='toDone')show('done');
+ if(a==='copy'){const t=tsv();navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>toast('복사했어요. 한글·엑셀에 붙여넣으세요'),()=>toast('복사가 막혔어요'))}
+ if(a==='saveLast'){if(armed!=='saveLast'){armed='saveLast';b.textContent='저장할까요? 한 번 더 누르세요';return}armed=null;S.last={...R.assign};save();toast('다음 달 비교용 ‘지난 배치’로 저장했어요');renderDone()}
+ if(a==='addSep'){const x=$('#sa').value,y=$('#sb').value;if(!x||!y||x===y)return toast('서로 다른 두 학생을 골라 주세요');S.sep.push([x,y]);save();renderSet()}
+ if(a==='delSep'){S.sep.splice(+b.dataset.i,1);save();renderSet()}
+ if(a==='setFix'){const v=$('#fxSel').value;for(const k in S.fixed)if(S.fixed[k]===v)delete S.fixed[k];if(v)S.fixed[selSeat]=v;else delete S.fixed[selSeat];save();renderSet();buildLanes()}
+ if(a==='clrFix'){delete S.fixed[selSeat];save();renderSet();buildLanes()}
+ if(a==='resetLast'){S.last={};save();renderSet();buildLanes();toast('지난 배치를 비웠어요')}
+ if(a==='applyRoster'){const r=parseRoster($('#roster').value);if(!r.length)return toast('명단이 비어 있어요');S.roster=r;const ids=new Set(r.map(s=>s.id));
+  for(const k in S.fixed)if(!ids.has(S.fixed[k]))delete S.fixed[k];S.sep=S.sep.filter(([x,y])=>ids.has(x)&&ids.has(y));R={phase:'ready',finish:[],assign:{},queue:null,i:0,hist:[]};save();buildLanes();renderSet();showPodium();toast(`${r.length}명으로 적용했어요`)}
+ if(a==='importCode'){try{fromCode($('#codeIn').value);$('#cls').textContent=S.cls;$('#mon').textContent=S.month;buildLanes();showPodium();renderSet();toast(`${S.roster.length}명 불러왔어요`)}catch(err){toast('코드를 읽을 수 없어요. 전체를 복사했는지 확인해 주세요')}}
+ if(a==='exportCode'){navigator.clipboard&&navigator.clipboard.writeText(toCode()).then(()=>toast('설정 코드를 복사했어요'),()=>{$('#codeIn').value=toCode();toast('복사가 막혀서 아래 칸에 넣었어요')})}
+ if(a==='resetAll'){if(armed!=='resetAll'){armed='resetAll';b.textContent='모두 지울까요? 한 번 더';return}armed=null;try{localStorage.removeItem(KEY)}catch(e){}location.reload()}
+});
+addEventListener('resize',()=>{measure();if(race)draw()});
+const toCode=()=>'SANTA1:'+btoa(unescape(encodeURIComponent(JSON.stringify({cls:S.cls,month:S.month,roster:S.roster,last:S.last,fixed:S.fixed,sep:S.sep}))));
+function fromCode(t){t=t.trim();if(!t.startsWith('SANTA1:'))throw 0;const d=JSON.parse(decodeURIComponent(escape(atob(t.slice(7)))));if(!Array.isArray(d.roster))throw 0;
+ S={...S,cls:d.cls||S.cls,month:d.month||S.month,roster:d.roster.map(x=>({id:String(x.id),name:String(x.name)})),last:d.last||{},fixed:d.fixed||{},sep:d.sep||[]};R={phase:'ready',finish:[],assign:{},queue:null,i:0,hist:[]};save()}
+document.addEventListener('pointerdown',e=>{const c=e.target.closest('[data-cheer]');if(c){e.preventDefault();cheer(+c.dataset.cheer)}});
+document.addEventListener('keydown',e=>{if(e.repeat||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return;if('1234'.includes(e.key)&&e.key)cheer(+e.key)});
+
+/* ---------- 눈 ---------- */
+{const c=$('#snow'),g=c.getContext('2d');let W,H,f=[];const rs=()=>{W=c.width=innerWidth;H=c.height=innerHeight;f=Array.from({length:Math.round(W/18)},()=>({x:Math.random()*W,y:Math.random()*H,r:1+Math.random()*2.4,v:.3+Math.random()*.8,d:Math.random()*6}))};rs();addEventListener('resize',rs);
+ const still=matchMedia('(prefers-reduced-motion: reduce)').matches;
+ const loop=t=>{g.clearRect(0,0,W,H);g.fillStyle='rgba(255,255,255,.55)';for(const p of f){if(!still){p.y+=p.v;p.x+=Math.sin(t/1400+p.d)*.3;if(p.y>H){p.y=-4;p.x=Math.random()*W}}g.beginPath();g.arc(p.x,p.y,p.r,0,7);g.fill()}if(!still)requestAnimationFrame(loop)};requestAnimationFrame(loop)}
+
+$('#mon').textContent=S.month;$('#cls').textContent=S.cls;buildLanes();showPodium();cheerUI();if(!S.roster.length)$('#say').textContent='처음이신가요? 설정 탭에서 학생 명단이나 설정 코드를 넣으면 시작할 수 있어요.';
+if(R.phase==='race'){R.phase='ready';R.finish=[];save()}
+}
+</script>
+</body>
+</html>
