@@ -283,8 +283,10 @@ function onRoomMsg(m){if(!room||!m||!m.t)return;
   if(m.sid&&S.roster.some(s=>s.id===m.sid)){room.owners[m.sid]=m.cid;room.cids[m.cid]=m.sid}
   sendLobby();renderRoomInfo();markHumans();if(race)draw();return}
  if(m.t==='in'){const sid=room.cids[m.cid];if(!sid||!race||!race.running||race.cd)return;const r=race.racers.find(x=>x.sid===sid);if(r&&!r.done)control(r,m.a)}}
-function control(r,a){const act=race.racers.filter(x=>!x.done);r.human=true;
- if(a==='up'||a==='down'){const l=r.ty+(a==='up'?-1:1);if(Math.abs(r.y-r.ty)<.35&&sideFree(r,l,act))r.ty=l;else r.ev=r.ev||4}
+function humanFree(r,l){if(l<0||l>=NL)return false;return!race.racers.some(o=>o!==r&&!o.done&&(Math.abs(o.y-l)<.7||o.ty===l&&Math.abs(o.y-l)<1)&&Math.abs(o.x-r.x)<SLEN*.7)}
+function tryMove(r){if(!r.want)return;const l=r.ty+r.want;if(l<0||l>=NL){r.want=0;return}if(humanFree(r,l)){r.ty=l;r.want=0;r.wantT=0}}
+function control(r,a){r.human=true;
+ if(a==='up'||a==='down'){r.want=a==='up'?-1:1;r.wantT=.8;tryMove(r);if(r.want)r.ev=r.ev||4}
  if(a==='jump'&&r.jcd<=0){r.jump=.7;r.jcd=4}}
 function sendStatus(final){if(!room||!race)return;room.stT=performance.now();
  const order=[...race.finish,...race.racers.filter(r=>!r.done).sort((a,b)=>b.x-a.x)];const p={};
@@ -310,12 +312,12 @@ function cheer(b){if(!useCheer()||!race||!race.running||race.cd)return;const now
  if(st.combo>0&&st.combo%5===0)say(`🔥 ${b}분단 ${st.combo}콤보! 썰매들이 날아갑니다!`,true);
  else if(race.en[b]>=CMAX&&!race.hot[b]){race.hot[b]=1;say(`📣 ${b}분단 응원 게이지 MAX!`,true)}
  cheerUI()}
-const L=1000,NL=17,SLEN=34,COLB={1:'#d24f7a',2:'#2f6fc4',3:'#6f5fc8',4:'#23905d'};
+let NL=17;const L=1000,SLEN=34,COLB={1:'#d24f7a',2:'#2f6fc4',3:'#6f5fc8',4:'#23905d'};
 const P={run:new Path2D('M3 29 H50 q9 0 11 -8'),post:new Path2D('M14 29 v-6 M40 29 v-6'),body:new Path2D('M5 11 h42 q9 0 9 8 v5 H13 q-8 0 -8 -7z')};
 const cv=$('#cv'),g=cv.getContext('2d');const view={W:800,H:440};
 function measure(){const w=cv.clientWidth||800,h=Math.max(300,Math.round(Math.min(w*.56,innerHeight-(useCheer()?200:40))));cv.style.height=h+'px';const d=window.devicePixelRatio||1;cv.width=Math.round(w*d);cv.height=Math.round(h*d);g.setTransform(d,0,0,d,0,0);view.W=w;view.H=h;if(race)draw()}
-function setupRace(){const bm=bundanOf();const n=S.roster.length;const idx=shuffle(S.roster.map((_,i)=>i));
- const racers=idx.map((i,k)=>{const s=S.roster[i],y=n>1?k*(NL-1)/(n-1):(NL-1)/2;return{sid:s.id,name:s.name,b:bm[s.id]||0,color:hue(i),x:0,y,ty:Math.round(y),vmax:46*(.97+Math.random()*.06),v:0,boost:0,slow:0,blockT:0,said:0,lc:0,dodge:{},done:false,human:!!(room&&room.owners[s.id]),jump:0,jcd:0,ev:0}});
+function setupRace(){const bm=bundanOf();const n=S.roster.length;NL=Math.max(12,n);const idx=shuffle(S.roster.map((_,i)=>i));
+ const racers=idx.map((i,k)=>{const s=S.roster[i],y=k;return{sid:s.id,name:s.name,b:bm[s.id]||0,color:hue(i),x:0,y,ty:Math.round(y),vmax:46*(.97+Math.random()*.06),v:0,boost:0,slow:0,blockT:0,said:0,lc:0,dodge:{},done:false,human:!!(room&&room.owners[s.id]),jump:0,jcd:0,ev:0}});
  // 공정하게: 모든 줄에 별 1개, 구덩이 1개씩 (위치만 무작위)
  const items=[];for(let y=0;y<NL;y++){const xs=120+Math.random()*(L-240);let xp;do{xp=120+Math.random()*(L-240)}while(Math.abs(xp-xs)<120);items.push({kind:'star',x:xs,y,cool:0},{kind:'pit',x:xp,y,cool:0})}
  race={running:false,cd:false,en:{1:0,2:0,3:0,4:0},stun:{1:0,2:0,3:0,4:0},cool:{},st:Object.fromEntries([1,2,3,4].map(b=>[b,{n:0,pf:0,gd:0,combo:0,best:0}])),hot:{},msgT:0,leader:null,racers,piles:[],stars:items.filter(o=>o.kind==='star'),pits:items.filter(o=>o.kind==='pit'),finish:[]};
@@ -348,7 +350,7 @@ function step(dt,talk){
  for(const r of race.racers)if(r.done){r.x+=r.v*dt}
  for(const r of act){
   const cm=useCheer()&&r.b?(race.stun[r.b]>0?.55:1+race.en[r.b]*.05):1;r.boost=Math.max(0,r.boost-dt);r.lc=Math.max(0,r.lc-dt);
-  r.slow=Math.max(0,r.slow-dt);r.jump=Math.max(0,r.jump-dt);r.jcd=Math.max(0,r.jcd-dt);const vdes=r.vmax*cm*(r.boost>0?1.6:1)*(r.slow>0?.35:1);
+  r.slow=Math.max(0,r.slow-dt);r.jump=Math.max(0,r.jump-dt);r.jcd=Math.max(0,r.jcd-dt);if(r.want){r.wantT-=dt;if(r.wantT<=0)r.want=0;else tryMove(r)}const vdes=r.vmax*cm*(r.boost>0?1.6:1)*(r.slow>0?.35:1);
   let a=ahead(r,r.y,act,r.x);
   // 구덩이가 보이면 절반 확률로 피하려고 시도 (못 보면 그냥 빠짐)
   if(!r.human)for(let pi=0;pi<race.pits.length;pi++){const q=race.pits[pi];const d=q.x-(r.x+SLEN);if(d>0&&d<50&&Math.abs(q.y-r.y)<.6){if(r.dodge[pi]===undefined)r.dodge[pi]=Math.random()<.5;if(r.dodge[pi]&&a.gap>d){a={gap:d,lv:r.v,lx:null}}}}
@@ -373,15 +375,15 @@ function draw(){const W=view.W,H=view.H;if(!race)return;g.clearRect(0,0,W,H);
  const cs=Math.max(4,lh/4);for(let i=0;i*cs<H-24;i++)for(let j=0;j<2;j++){g.fillStyle=(i+j)%2?'#222':'#fff';g.fillRect(X(L)+j*cs,12+i*cs,cs,Math.min(cs,H-12-(12+i*cs)))}
  for(const q of race.pits){const cx=X(q.x),cy=Y(q.y)+lh*.18;g.fillStyle='#c9d8d0';g.beginPath();g.ellipse(cx,cy,lh*.62,lh*.26,0,0,7);g.fill();g.fillStyle='#3b4a44';g.beginPath();g.ellipse(cx,cy+1,lh*.48,lh*.17,0,0,7);g.fill()}
  for(const s of race.stars){if(s.cool)continue;const cx=X(s.x),cy=Y(s.y),R5=lh*.3;g.fillStyle='#f2c14e';g.strokeStyle='#b08a2e';g.beginPath();for(let i=0;i<10;i++){const rr=i%2?R5*.45:R5,an=-Math.PI/2+i*Math.PI/5;g.lineTo(cx+rr*Math.cos(an),cy+rr*Math.sin(an))}g.closePath();g.fill();g.stroke()}
- const sw=SLEN*k,sc=sw/64;const fs=Math.max(10,Math.min(13,lh*.36));g.font=`600 ${fs}px "Noto Sans KR",sans-serif`;g.textAlign='center';
- for(const r of [...race.racers].sort((a,b)=>a.y-b.y)){if(r.x>L+38)continue;const px=X(r.x),py0=Y(r.y)-sw*34/64*.55,py=py0-(r.jump>0?Math.sin(r.jump/.7*Math.PI)*lh*.45:0);
+ const sw=Math.min(SLEN*k,lh*.95*64/34),sc=sw/64;const fs=Math.max(10,Math.min(14,lh*.62));g.font=`600 ${fs}px "Noto Sans KR",sans-serif`;g.textAlign='right';g.textBaseline='middle';
+ for(const r of [...race.racers].sort((a,b)=>a.y-b.y)){if(r.x>L+38)continue;const px=X(r.x),py0=Y(r.y)-sw*34/64*.5,py=py0-(r.jump>0?Math.sin(r.jump/.7*Math.PI)*lh*.45:0);
   if(r.jump>0){g.fillStyle='rgba(0,0,0,.15)';g.beginPath();g.ellipse(px+sw/2,py0+sw*.5,sw*.45,sw*.08,0,0,7);g.fill()}
   if(r.boost>0){g.fillStyle='rgba(242,193,78,.55)';g.fillRect(px-sw*.6,py+sw*.15,sw*.6,sw*.25)}
   g.save();g.translate(px,py);g.scale(sc,sc);if(r.blockT>.6||r.slow>0)g.globalAlpha=.55;
   g.lineCap='round';g.strokeStyle='#b08a2e';g.lineWidth=3;g.stroke(P.run);g.lineWidth=2.5;g.stroke(P.post);
   g.fillStyle=r.color;g.fill(P.body);g.fillStyle='#f2c14e';g.fillRect(17,2,13,10);g.fillStyle='#d7263d';g.fillRect(22.3,2,2.6,10);g.fillStyle='#fff';g.fillRect(31,5,9,7);g.restore();
-  const tx=px+sw/2,ty=py-2;g.lineWidth=3;g.strokeStyle='rgba(255,255,255,.9)';g.strokeText((r.human?'📱':'')+r.name,tx,ty);g.fillStyle=useCheer()&&r.b?COLB[r.b]:'#123';g.fillText((r.human?'📱':'')+r.name,tx,ty);
-  if(r.blockT>.6){g.fillStyle='#d7263d';g.fillText('!',px+sw+4,py+sw*.3)}}}
+  const tx=px-3,ty=py+sw*34/64*.55;g.lineWidth=3;g.strokeStyle='rgba(255,255,255,.9)';g.strokeText((r.human?'📱':'')+r.name,tx,ty);g.fillStyle=useCheer()&&r.b?COLB[r.b]:'#123';g.fillText((r.human?'📱':'')+r.name,tx,ty);
+  if(r.blockT>.6){g.textAlign='left';g.fillStyle='#d7263d';g.fillText('!',px+sw+3,ty);g.textAlign='right'}}}
 function tick(now){if(!race.running)return;const dt=Math.min(.05,(now-race.last)/1000)*speed;race.last=now;
  const n=Math.ceil(dt/.02);for(let i=0;i<n;i++)step(dt/n,true);draw();if(useCheer())cheerUI();if(room&&now-(room.stT||0)>1000)sendStatus();
  if(race.finish.length<race.racers.length)requestAnimationFrame(tick);else endRace()}
