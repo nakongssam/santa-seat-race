@@ -161,7 +161,7 @@ label.tg input{width:22px;height:22px;min-height:0}
    <button class="btn" data-act="skip" id="skipBtn">결과 바로 보기</button>
    <button class="btn" data-act="sound" id="snd">소리 켬</button>
   </div>
-  <p id="say" class="say" aria-live="polite">준비되면 ‘출발!’을 눌러요. 앞 썰매나 눈더미에 막히면 옆으로 피해야 해요. 별을 먹으면 부스터!</p>
+  <p id="say" class="say" aria-live="polite">준비되면 ‘출발!’을 눌러요. 모두 같은 선에서 출발! ⭐ 별은 빨라지고, 🕳️ 구덩이는 느려져요. 앞 썰매에 막히면 옆으로 피해야 해요.</p>
   <div class="track"><canvas id="cv"></canvas><div id="cd" class="cd"></div></div>
   <ol class="chips" id="arr" aria-label="도착 순서"></ol>
   <div class="cheer" id="cheer">
@@ -250,16 +250,15 @@ function cheer(b){if(!S.cheerOn||!race||!race.running||race.cd)return;const now=
  if(st.combo>0&&st.combo%5===0)say(`🔥 ${b}분단 ${st.combo}콤보! 썰매들이 날아갑니다!`,true);
  else if(race.en[b]>=CMAX&&!race.hot[b]){race.hot[b]=1;say(`📣 ${b}분단 응원 게이지 MAX!`,true)}
  cheerUI()}
-const L=1000,NL=12,SLEN=34,COLB={1:'#d24f7a',2:'#2f6fc4',3:'#6f5fc8',4:'#23905d'};
+const L=1000,NL=17,SLEN=34,COLB={1:'#d24f7a',2:'#2f6fc4',3:'#6f5fc8',4:'#23905d'};
 const P={run:new Path2D('M3 29 H50 q9 0 11 -8'),post:new Path2D('M14 29 v-6 M40 29 v-6'),body:new Path2D('M5 11 h42 q9 0 9 8 v5 H13 q-8 0 -8 -7z')};
 const cv=$('#cv'),g=cv.getContext('2d');const view={W:800,H:440};
 function measure(){const w=cv.clientWidth||800,h=Math.max(300,Math.round(Math.min(w*.56,innerHeight-(S.cheerOn?200:40))));cv.style.height=h+'px';const d=window.devicePixelRatio||1;cv.width=Math.round(w*d);cv.height=Math.round(h*d);g.setTransform(d,0,0,d,0,0);view.W=w;view.H=h;if(race)draw()}
-function setupRace(){const bm=bundanOf();const idx=shuffle(S.roster.map((_,i)=>i));
- const racers=idx.map((i,k)=>{const s=S.roster[i],col=Math.floor(k/NL),lane=k%NL;return{sid:s.id,name:s.name,b:bm[s.id]||0,color:hue(i),x:-col*46-(lane%2)*16,y:lane,ty:lane,vmax:46*(.95+Math.random()*.1),v:0,boost:0,blockT:0,said:0,lc:0,done:false}});
- const piles=[],stars=[];
- for(let i=0;i<8;i++)piles.push({x:150+i*105+Math.random()*40,y:Math.floor(Math.random()*NL)});
- for(let i=0;i<7;i++){let y,x=205+i*112+Math.random()*30;do{y=Math.floor(Math.random()*NL)}while(piles.some(p=>Math.abs(p.x-x)<70&&p.y===y));stars.push({x,y,cool:0})}
- race={running:false,cd:false,en:{1:0,2:0,3:0,4:0},stun:{1:0,2:0,3:0,4:0},cool:{},st:Object.fromEntries([1,2,3,4].map(b=>[b,{n:0,pf:0,gd:0,combo:0,best:0}])),hot:{},msgT:0,leader:null,racers,piles,stars,finish:[]};
+function setupRace(){const bm=bundanOf();const n=S.roster.length;const idx=shuffle(S.roster.map((_,i)=>i));
+ const racers=idx.map((i,k)=>{const s=S.roster[i],y=n>1?k*(NL-1)/(n-1):(NL-1)/2;return{sid:s.id,name:s.name,b:bm[s.id]||0,color:hue(i),x:0,y,ty:Math.round(y),vmax:46*(.97+Math.random()*.06),v:0,boost:0,slow:0,blockT:0,said:0,lc:0,dodge:{},done:false}});
+ const items=[];const place=(kind)=>{for(let t=0;t<50;t++){const x=110+Math.random()*(L-200),y=Math.floor(Math.random()*NL);if(items.every(o=>o.y!==y||Math.abs(o.x-x)>70)){items.push({kind,x,y,cool:0});return}}};
+ for(let i=0;i<14;i++)place('star');for(let i=0;i<14;i++)place('pit');
+ race={running:false,cd:false,en:{1:0,2:0,3:0,4:0},stun:{1:0,2:0,3:0,4:0},cool:{},st:Object.fromEntries([1,2,3,4].map(b=>[b,{n:0,pf:0,gd:0,combo:0,best:0}])),hot:{},msgT:0,leader:null,racers,piles:[],stars:items.filter(o=>o.kind==='star'),pits:items.filter(o=>o.kind==='pit'),finish:[]};
  $('#arr').innerHTML='';draw()}
 const buildLanes=()=>{if(!race||!race.running)setupRace()};
 function say(t,force){if(!race)return $('#say').textContent=t;const now=performance.now();if(!force&&now-race.msgT<900)return;race.msgT=now;$('#say').textContent=t}
@@ -273,7 +272,7 @@ function startRace(){
  setupRace();$('#podium').innerHTML='';race.running=true;race.cd=true;$('.track').scrollIntoView({behavior:'smooth',block:'start'});
  $('#startBtn').disabled=true;
  const cd=$('#cd');let n=3;cd.classList.add('on');cd.textContent=n;beep(520);
- const iv=setInterval(()=>{n--;if(n>0){cd.textContent=n;beep(520)}else{clearInterval(iv);cd.textContent='출발!';beep(880,.3);race.cd=false;cheerUI();setTimeout(()=>cd.classList.remove('on'),600);say('출발! 앞이 막히면 옆으로 피해서 달려요!',true);race.last=performance.now();requestAnimationFrame(tick)}},800)}
+ const iv=setInterval(()=>{n--;if(n>0){cd.textContent=n;beep(520)}else{clearInterval(iv);cd.textContent='출발!';beep(880,.3);race.cd=false;cheerUI();setTimeout(()=>cd.classList.remove('on'),600);say('출발! 별은 먹고, 구덩이는 피하고!',true);race.last=performance.now();requestAnimationFrame(tick)}},800)}
 // 같은 줄(띠) 안에서 앞에 있는 것 찾기
 function ahead(r,y,act,fromX){let gap=1e9,lv=0,lx=null;
  for(const o of act){if(o===r||o.x<=fromX||Math.abs(o.y-y)>=.85)continue;const d=o.x-fromX-SLEN;if(d<gap){gap=d;lv=o.v;lx=o.x}}
@@ -289,8 +288,10 @@ function step(dt,talk){
  for(const r of race.racers)if(r.done){r.x+=r.v*dt}
  for(const r of act){
   const cm=S.cheerOn&&r.b?(race.stun[r.b]>0?.55:1+race.en[r.b]*.05):1;r.boost=Math.max(0,r.boost-dt);r.lc=Math.max(0,r.lc-dt);
-  const vdes=r.vmax*cm*(r.boost>0?1.6:1);
+  r.slow=Math.max(0,r.slow-dt);const vdes=r.vmax*cm*(r.boost>0?1.6:1)*(r.slow>0?.35:1);
   let a=ahead(r,r.y,act,r.x);
+  // 구덩이가 보이면 절반 확률로 피하려고 시도 (못 보면 그냥 빠짐)
+  for(let pi=0;pi<race.pits.length;pi++){const q=race.pits[pi];const d=q.x-(r.x+SLEN);if(d>0&&d<50&&Math.abs(q.y-r.y)<.6){if(r.dodge[pi]===undefined)r.dodge[pi]=Math.random()<.5;if(r.dodge[pi]&&a.gap>d){a={gap:d,lv:r.v,lx:null}}}}
   if(a.gap<55&&r.lc<=0&&Math.abs(r.y-r.ty)<.1){let best=null,bg=a.gap+15;
    for(const l of shuffle([r.ty-1,r.ty+1])){if(!sideFree(r,l,act))continue;const f=ahead(r,l,act,r.x).gap;if(f>bg){bg=f;best=l}}
    if(best!==null){r.ty=best;r.lc=.5}}
@@ -299,7 +300,8 @@ function step(dt,talk){
   r.x+=r.v*dt;if(a.lx!==null&&r.x>a.lx-SLEN-1){r.x=Math.max(r.x-r.v*dt,a.lx-SLEN-1);r.v=Math.min(r.v,a.lv)}
   const dy=r.ty-r.y;r.y+=Math.sign(dy)*Math.min(Math.abs(dy),2.6*dt);
   if(r.v<vdes*.45&&r.x>0){r.blockT+=dt;if(talk&&r.blockT>1.4&&!r.said){r.said=1;say(`🚧 ${r.name} 썰매 꽉 막혔어요! 옆으로 빠져나가야 해요`)}}else{r.blockT=0;r.said=0}
-  for(const s of race.stars)if(!s.cool&&Math.abs(s.x-(r.x+SLEN*.6))<14&&Math.abs(s.y-r.y)<.55){s.cool=3;r.boost=1.6;if(talk)say(`⭐ ${r.name} 별 획득! 부스터!`);break}
+  for(const q of race.pits)if(Math.abs(q.x-(r.x+SLEN*.5))<12&&Math.abs(q.y-r.y)<.5&&r.slow<=0&&r.lastPit!==q){r.lastPit=q;r.slow=1.1;r.boost=0;if(talk)say(`🕳️ ${r.name} 썰매, 구덩이에 빠졌어요!`);break}
+  for(const s of race.stars)if(!s.cool&&Math.abs(s.x-(r.x+SLEN*.6))<14&&Math.abs(s.y-r.y)<.55){s.cool=3;r.boost=1.6;r.slow=0;if(talk)say(`⭐ ${r.name} 별 획득! 부스터!`);break}
   if(r.x>=L){r.done=true;race.finish.push(r);r.rank=race.finish.length;
    if(talk){const li=document.createElement('li');li.innerHTML=`<b>${r.rank}</b>${esc(r.name)}`;$('#arr').appendChild(li);if(r.rank<=3){say(`🎉 ${r.rank}등 도착! ${r.name}`,true);beep(660+r.rank*-60,.25)}}}}
  if(talk&&!race.finish.length){const lead=act[0];if(lead&&lead!==race.leader&&lead.x>120){race.leader=lead;say(`선두 교체! ${lead.name}`)}}}
@@ -309,12 +311,12 @@ function draw(){const W=view.W,H=view.H;if(!race)return;g.clearRect(0,0,W,H);
  g.strokeStyle='#d3e0d9';g.setLineDash([6,8]);g.lineWidth=1;for(let i=1;i<NL;i++){g.beginPath();g.moveTo(X(0),12+i*lh);g.lineTo(X(L),12+i*lh);g.stroke()}g.setLineDash([]);
  g.fillStyle='#d7263d';g.fillRect(X(0)-2,12,3,H-24);
  const cs=Math.max(4,lh/4);for(let i=0;i*cs<H-24;i++)for(let j=0;j<2;j++){g.fillStyle=(i+j)%2?'#222':'#fff';g.fillRect(X(L)+j*cs,12+i*cs,cs,Math.min(cs,H-12-(12+i*cs)))}
- for(const p of race.piles){const cx=X(p.x+10),cy=Y(p.y)+lh*.25;g.fillStyle='rgba(0,0,0,.12)';g.beginPath();g.ellipse(cx,cy+2,lh*.75,lh*.18,0,0,7);g.fill();g.fillStyle='#fff';g.strokeStyle='#b8cbc2';g.beginPath();g.ellipse(cx,cy-lh*.05,lh*.65,lh*.38,0,Math.PI,0);g.closePath();g.fill();g.stroke()}
+ for(const q of race.pits){const cx=X(q.x),cy=Y(q.y)+lh*.18;g.fillStyle='#c9d8d0';g.beginPath();g.ellipse(cx,cy,lh*.62,lh*.26,0,0,7);g.fill();g.fillStyle='#3b4a44';g.beginPath();g.ellipse(cx,cy+1,lh*.48,lh*.17,0,0,7);g.fill()}
  for(const s of race.stars){if(s.cool)continue;const cx=X(s.x),cy=Y(s.y),R5=lh*.3;g.fillStyle='#f2c14e';g.strokeStyle='#b08a2e';g.beginPath();for(let i=0;i<10;i++){const rr=i%2?R5*.45:R5,an=-Math.PI/2+i*Math.PI/5;g.lineTo(cx+rr*Math.cos(an),cy+rr*Math.sin(an))}g.closePath();g.fill();g.stroke()}
  const sw=SLEN*k,sc=sw/64;const fs=Math.max(10,Math.min(13,lh*.36));g.font=`600 ${fs}px "Noto Sans KR",sans-serif`;g.textAlign='center';
  for(const r of [...race.racers].sort((a,b)=>a.y-b.y)){if(r.x>L+38)continue;const px=X(r.x),py=Y(r.y)-sw*34/64*.55;
   if(r.boost>0){g.fillStyle='rgba(242,193,78,.55)';g.fillRect(px-sw*.6,py+sw*.15,sw*.6,sw*.25)}
-  g.save();g.translate(px,py);g.scale(sc,sc);if(r.blockT>.6)g.globalAlpha=.6;
+  g.save();g.translate(px,py);g.scale(sc,sc);if(r.blockT>.6||r.slow>0)g.globalAlpha=.55;
   g.lineCap='round';g.strokeStyle='#b08a2e';g.lineWidth=3;g.stroke(P.run);g.lineWidth=2.5;g.stroke(P.post);
   g.fillStyle=r.color;g.fill(P.body);g.fillStyle='#f2c14e';g.fillRect(17,2,13,10);g.fillStyle='#d7263d';g.fillRect(22.3,2,2.6,10);g.fillStyle='#fff';g.fillRect(31,5,9,7);g.restore();
   const tx=px+sw/2,ty=py-2;g.lineWidth=3;g.strokeStyle='rgba(255,255,255,.9)';g.strokeText(r.name,tx,ty);g.fillStyle=S.cheerOn&&r.b?COLB[r.b]:'#123';g.fillText(r.name,tx,ty);
